@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace QuietAgent.Modules
 {
     /// <summary>The tab of the app that lists a module. The names are part of the protocol.</summary>
-    public enum Category { General, Movement, Visual, Room, Advantage }
+    public enum Category { General, Movement, Visual, Room, Advantage, Stealth }
 
     /// <summary>
     /// A switch, or a switch with a slider. The app lists every module in <c>Runner.Awake</c>, so a
@@ -20,15 +20,18 @@ namespace QuietAgent.Modules
         /// <summary>The heading above the module. Modules with the same one stand together.</summary>
         public abstract string Group { get; }
 
+        /// <summary>Gives the module a list to pick from. Its value is then the place in this list.</summary>
+        public virtual string[] Choices => Array.Empty<string>();
+
         // A module with a range gets a slider.
         public virtual float Min => 0;
-        public virtual float Max => 0;
+        public virtual float Max => Math.Max(0, Choices.Length - 1);
         public virtual float Step => 1;
-        public virtual float Default => 1;
+        public virtual float Default => Choices.Length > 0 ? 0 : 1;
         public virtual string Suffix => "";
 
         /// <summary>These change the game for others, so they pause in normal public rooms.</summary>
-        public bool Restricted => Category == Category.Movement || Category == Category.Advantage;
+        public virtual bool Restricted => Category == Category.Movement || Category == Category.Advantage;
 
         /// <summary>Null while the module is off.</summary>
         public float? Value { get; internal set; }
@@ -51,6 +54,7 @@ namespace QuietAgent.Modules
             ["id"] = Id, ["name"] = Name, ["about"] = About, ["group"] = Group,
             ["category"] = Category.ToString().ToLowerInvariant(),
             ["min"] = Min, ["max"] = Max, ["step"] = Step, ["default"] = Default, ["suffix"] = Suffix,
+            ["choices"] = new JArray(Choices), ["restricted"] = Restricted,
             ["value"] = Value, ["paused"] = Paused && Value.HasValue, ["unavailable"] = Unavailable,
         };
     }

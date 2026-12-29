@@ -13,7 +13,7 @@ const JOIN: &str = "Join room";
 pub const REPORT: &str = "Report";
 const AGENT: &[u8] = include_bytes!(env!("QUIET_AGENT_DLL"));
 const SCAN_EVERY: Duration = Duration::from_secs(2);
-/// How long to look for an agent from an earlier run before offering Inject.
+/// How long to look for an agent from an earlier run before offering Load.
 const LOOK_FOR: Duration = Duration::from_secs(2);
 /// The name check and connecting take a few seconds.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
@@ -23,12 +23,12 @@ const MAX_LOG: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Connect,
     Dashboard,
     Movement,
     Visuals,
     Room,
     Advantage,
+    Stealth,
     Log,
 }
 
@@ -100,7 +100,7 @@ impl App {
         let settings_path = settings::default_path();
         let settings = settings_path.as_deref().map(settings::load).unwrap_or_default();
         Self {
-            tab: Tab::Connect,
+            tab: Tab::Log,
             saved: settings.clone(),
             settings,
             scan: Ok(Scan { mono: Vec::new(), denied: 0 }),
@@ -204,7 +204,7 @@ impl App {
         let (Some(pid), None) = (self.game_pid(), &self.injecting) else { return };
         let (tx, rx) = channel();
         self.injecting = Some(rx);
-        self.add_log(false, format!("Injecting into PID {pid}"));
+        self.add_log(false, format!("Loading into PID {pid}"));
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             let request = injector::Request {
@@ -263,7 +263,7 @@ impl App {
                     match result {
                         Ok(()) if !self.connected => self.waiting_since = Some(Instant::now()),
                         Ok(()) => {}
-                        Err(e) => self.notify(true, format!("Injection failed. {e}")),
+                        Err(e) => self.notify(true, format!("Loading failed. {e}")),
                     }
                 }
             }
@@ -297,14 +297,14 @@ impl App {
             Message::Hello(hello) => {
                 self.add_log(false, format!("Connected: game {}, Unity {}", hello.game_version, hello.unity_version));
                 if hello.protocol != PROTOCOL_VERSION || hello.agent_version != env!("CARGO_PKG_VERSION") {
-                    self.notify(true, "The game is running an older agent. Restart Gorilla Tag, then inject again.");
+                    self.notify(true, "The game is running an older agent. Restart Gorilla Tag, then load again.");
                 } else if self.settings.reapply {
                     self.reapply();
                 } else {
                     self.settings.modules.clear(); // They are all off now.
                 }
                 self.hello = Some(hello);
-                if self.tab == Tab::Connect {
+                if self.tab == Tab::Log {
                     self.tab = Tab::Dashboard;
                 }
             }

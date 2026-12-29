@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using System.Linq;
+using GorillaLocomotion;
+using UnityEngine;
+
+namespace QuietAgent.Modules
+{
+    public abstract class EspModule : Module
+    {
+        public override Category Category => Category.Visual;
+        public override string Group => "ESP";
+        /// <summary>Seeing players through walls is an advantage, whichever tab it is in.</summary>
+        public override bool Restricted => true;
+
+        protected static Color ColorOf(VRRig rig) => rig.setMatIndex > 0 ? Draw.Tagged : Draw.Untagged;
+    }
+
+    public sealed class Esp : EspModule
+    {
+        public override string Id => "esp";
+        public override string Name => "ESP";
+        public override string About => "Players through walls. Orange is tagged, green is not";
+        public override string[] Choices => new[] { "Box", "Skeleton", "Chams" };
+
+        static readonly string[][] Limbs =
+        {
+            new[] { "head", "body" },
+            new[] { "head", "shoulder_L", "upper_arm_L", "forearm_L", "hand_L" },
+            new[] { "head", "shoulder_R", "upper_arm_R", "forearm_R", "hand_R" },
+        };
+
+        readonly Draw.Lines lines = new Draw.Lines();
+        readonly Dictionary<VRRig, Transform[][]> skeletons = new Dictionary<VRRig, Transform[][]>();
+        readonly Dictionary<VRRig, Cham> chams = new Dictionary<VRRig, Cham>();
+        readonly HashSet<VRRig> seen = new HashSet<VRRig>();
+        readonly Dictionary<Mesh, Mesh> plain = new Dictionary<Mesh, Mesh>();
+        Material tagged, untagged;
+
+        sealed class Cham
+        {
+            public SkinnedMeshRenderer Body, Copy;
+        }
+
+        public override void EveryFrame(float value)
+        {
+            int type = Mathf.RoundToInt(value);
+            seen.Clear();
+            lines.Begin();
+            var camera = Camera.main;
+            if (camera != null)
+                foreach (var rig in Draw.OtherPlayers())
+                {
+                    if (type == 0) Box(rig, camera.transform);
+                    else if (type == 1) Skeleton(rig, camera.transform);
+                    else
+                    {
+                        seen.Add(rig);
+                        Paint(rig);
+                    }
+                }
+            lines.End();
+            // Players who left, or all of them after a change of type.
+            foreach (var rig in chams.Keys.Where(r => !seen.Contains(r)).ToList()) Remove(rig);
+        }
+
+        static float Width(Transform camera, Vector3 at) => 0.004f * Mathf.Max(1, Vector3.Distance(camera.position, at));
+
+        void Box(VRRig rig, Transform camera)
+        {
+            var middle = rig.transform.position;
+            var right = Vector3.Cross(Vector3.up, camera.position - middle).normalized * 0.35f * rig.scaleFactor;
+            var up = Vector3.up * 0.5f * rig.scaleFactor;
+            lines.Add(ColorOf(rig), Width(camera, middle), true,
+                middle - right - up, middle - right + up, middle + right + up, middle + right - up);
+        }
+
+        void Skeleton(VRRig rig, Transform camera)
+        {
+            if (!skeletons.TryGetValue(rig, out var limbs))
+            {
+                foreach (var gone in skeletons.Keys.Where(r => r == null).ToList()) skeletons.Remove(gone);
+                skeletons[rig] = limbs = FindBones(rig);
+            }
+            float width = Width(camera, rig.transform.position) * 1.6f;
+            var head = limbs[0][0];
+            // The head's own bone starts at the neck.
+            if (head != null) lines.Add(ColorOf(rig), width * 3, false, head.position, head.position + head.up * 0.2f * rig.scaleFactor);
+            foreach (var limb in limbs)
+                if (limb.All(bone => bone != null))
+                    lines.Add(ColorOf(rig), width, false, limb.Select(bone => bone.position).ToArray());
+        }
+
+        /// <summary>The game calls its bones "upper_arm.L_new" in the model and "upper_arm_L" in its code.</summary>
+        static string PlainName(string name) => name.Replace("_new", "").Replace('.', '_');
+
+        static Transform[][] FindBones(VRRig rig)
+        {
+            var bones = rig.mainSkin.bones.Where(b => b != null).GroupBy(b => PlainName(b.name)).ToDictionary(g => g.Key, g => g.First());
+            if (Limbs.All(limb => limb.All(bones.ContainsKey)))
+                return Limbs.Select(limb => limb.Select(name => bones[name]).ToArray()).ToArray();
+            // Other names after a game update. These parts are always there.
+            return new[]
+            {
+                new[] { rig.headConstraint, rig.bodyTransform },
+                new[] { rig.bodyTransform, rig.leftHandTransform },
+                new[] { rig.bodyTransform, rig.rightHandTransform },
+            };
+        }
+
+        /// <summary>Draws a one-color copy of the body over everything. The game's own body stays as it is.</summary>
+        void Paint(VRRig rig)
+        {
+            var body = rig.bodyRenderer.ActiveBody;
+            if (chams.TryGetValue(rig, out var cham) && (cham.Body != body || cham.Copy == null)) Remove(rig);
+            if (body == null) return;
+            if (!chams.TryGetValue(rig, out cham))
+            {
+                var host = new GameObject("QuietCham") { layer = body.gameObject.layer };
+                host.transform.SetParent(body.transform, false);
+                var copy = host.AddComponent<SkinnedMeshRenderer>();
+                copy.sharedMesh = Plain(body.sharedMesh);
+                copy.bones = body.bones;
+                copy.rootBone = body.rootBone;
+                copy.localBounds = body.localBounds;
+                chams[rig] = cham = new Cham { Body = body, Copy = copy };
+            }
+            if (tagged == null) tagged = Draw.Material(Draw.Tagged);
+            if (untagged == null) untagged = Draw.Material(Draw.Untagged);
+            var material = rig.setMatIndex > 0 ? tagged : untagged;
+            if (cham.Copy.sharedMaterial != material)
+                cham.Copy.sharedMaterials = Enumerable.Repeat(material, cham.Copy.sharedMesh.subMeshCount).ToArray();
+        }
+
+        /// <summary>The body has colors of its own that would tint the result, so use a copy without them.</summary>
+        Mesh Plain(Mesh mesh)
+        {
+            if (plain.TryGetValue(mesh, out var copy) && copy != null) return copy;
+            copy = Object.Instantiate(mesh);
+            copy.colors32 = Enumerable.Repeat(new Color32(255, 255, 255, 255), copy.vertexCount).ToArray();
+            return plain[mesh] = copy;
+        }
+
+        void Remove(VRRig rig)
+        {
+            if (chams[rig].Copy != null) Object.Destroy(chams[rig].Copy.gameObject);
+            chams.Remove(rig);
+        }
+
+        public override void Undo()
+        {
+            lines.Clear();
+            skeletons.Clear();
+            foreach (var rig in chams.Keys.ToList()) Remove(rig);
+            foreach (var mesh in plain.Values)
+                if (mesh != null) Object.Destroy(mesh);
+            plain.Clear();
+            if (tagged != null) Object.Destroy(tagged);
+            if (untagged != null) Object.Destroy(untagged);
+            tagged = untagged = null;
+        }
+    }
+
+    public sealed class Tracers : EspModule
+    {
+        public override string Id => "tracers";
+        public override string Name => "Lines to players";
+        public override string About => "From your right hand to everyone, through walls";
+        readonly Draw.Lines lines = new Draw.Lines();
+
+        public override void EveryFrame(float value)
+        {
+            lines.Begin();
+            var player = GTPlayer.Instance;
+            if (player != null)
+                foreach (var rig in Draw.OtherPlayers())
+                    lines.Add(ColorOf(rig), 0.01f, false,
+                        player.RightHand.controllerTransform.position, rig.transform.position);
+            lines.End();
+        }
+
+        public override void Undo() => lines.Clear();
+    }
+}

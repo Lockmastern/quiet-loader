@@ -96,13 +96,14 @@ pub enum Category {
     Visual,
     Room,
     Advantage,
+    Stealth,
     /// Also stands for categories this version does not know.
     #[default]
     #[serde(other)]
     General,
 }
 
-/// A module as the agent describes it. One with a range has a slider.
+/// A module as the agent describes it. One with a range has a slider, or a list if it has choices.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Module {
@@ -116,6 +117,10 @@ pub struct Module {
     pub step: f32,
     pub default: f32,
     pub suffix: String,
+    /// The value is the place in this list.
+    pub choices: Vec<String>,
+    /// Works only outside normal public rooms.
+    pub restricted: bool,
     /// `None` while it is off.
     pub value: Option<f32>,
     /// On, but waiting because this is a normal public room.
@@ -206,6 +211,8 @@ mod tests {
         assert_eq!(category("advantage"), Category::Advantage);
         assert_eq!(category("general"), Category::General);
         assert_eq!(category("from the future"), Category::General);
+        let esp: Module = serde_json::from_str(r#"{"id":"esp","choices":["Box","Chams"],"restricted":true}"#).unwrap();
+        assert!(esp.restricted && esp.choices == ["Box", "Chams"]);
     }
 
     #[test]

@@ -179,4 +179,22 @@ namespace QuietAgent.Modules
             left = right = null;
         }
     }
+
+    public sealed class NoTagFreeze : MovementModule
+    {
+        public override string Id => "no_tag_freeze";
+        public override string Name => "Disable tag freeze";
+        public override string About => "Keep moving right after you get tagged";
+        public override string Group => "Tagging";
+
+        public override void EveryFrame(float value)
+        {
+            var (tagger, player) = (GorillaTagger.Instance, GTPlayer.Instance);
+            if (tagger == null || player == null) return;
+            // The game also stops movement for other reasons, which stay in force.
+            if (tagger.currentStatus == GorillaTagger.StatusEffect.Frozen) player.disableMovement = false;
+        }
+
+        public override void Undo() { }
+    }
 }

@@ -1,5 +1,5 @@
 use super::{modules, section};
-use super::widgets::{card, divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
+use super::widgets::{divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
 use crate::app::App;
 use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
 use protocol::{Category, Command, Weather};
@@ -10,40 +10,6 @@ fn finished(r: &Response) -> bool {
 }
 
 pub fn show(app: &mut App, ui: &mut Ui) {
-    section(app, ui, "visuals", "Performance", |app, ui| {
-        let mut on = app.settings.fps_cap.is_some();
-        let mut cap = app.settings.fps_cap.unwrap_or(120) as f32;
-        if let Some(done) = optional_slider(ui, "FPS cap", "", &mut on, &mut cap, 30.0..=500.0, 1.0, " fps") {
-            app.settings.fps_cap = on.then_some(cap.round() as i32);
-            if done {
-                app.send("FPS cap", Command::SetFpsCap { value: app.settings.fps_cap });
-            }
-        }
-        divider(ui);
-
-        let mut on = app.settings.render_scale.is_some();
-        let mut percent = app.settings.render_scale.unwrap_or(1.0) * 100.0;
-        if let Some(done) = optional_slider(ui, "Render scale", "", &mut on, &mut percent, 50.0..=200.0, 5.0, "%") {
-            app.settings.render_scale = on.then_some(percent / 100.0);
-            if done {
-                app.send("Render scale", Command::SetRenderScale { value: app.settings.render_scale });
-            }
-        }
-        divider(ui);
-
-        let levels = app.state.quality_levels.clone();
-        if levels.len() < 2 && app.settings.quality.is_none() {
-            row(ui, "Quality", "", |ui| ui.weak("This game version has only one level"));
-        } else if let Some(value) = choice(ui, "Quality", app.settings.quality, &levels) {
-            app.settings.quality = value;
-            app.send("Quality", Command::SetQuality { value });
-        }
-    });
-    if app.state.vr {
-        footnote(ui, "In VR the headset sets the frame rate, so the cap mostly affects monitor play.");
-    }
-    ui.add_space(12.0);
-
     if let Some(reason) = &app.state.sky_blocked {
         warning(ui, reason);
     }
@@ -63,13 +29,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(12.0);
     modules::groups(app, ui, Category::Visual);
     footnote(ui, "Only you see these changes.");
-    ui.add_space(12.0);
-
-    card(ui, |ui| {
-        row(ui, "Remember these settings", "And every module, whenever I connect", |ui| {
-            toggle(ui, &mut app.settings.reapply, "Remember these settings")
-        });
-    });
 }
 
 /// A switch and a slider that works while the switch is on. Returns whether the edit is finished.
@@ -107,24 +66,25 @@ fn number_repeats(names: &[String]) -> Vec<String> {
 }
 
 /// Drop-down whose first entry is the game's own value. Returns a new selection.
-fn choice(ui: &mut Ui, label: &str, current: Option<i32>, names: &[String]) -> Option<Option<i32>> {
-    const DEFAULT: &str = "Game default";
-    let name = |v: Option<i32>| match v {
-        None => DEFAULT.to_owned(),
-        Some(i) => names.get(i as usize).cloned().unwrap_or_else(|| format!("#{i}")),
-    };
+pub fn choice(ui: &mut Ui, label: &str, current: Option<i32>, names: &[String]) -> Option<Option<i32>> {
+    let mut entries = vec![(None, "Game default".to_owned())];
+    entries.extend(names.iter().enumerate().map(|(i, name)| (Some(i as i32), name.clone())));
+    row(ui, label, "", |ui| pick(ui, label, current, entries))
+}
+
+/// A drop-down. Returns a new selection.
+pub fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, current: T, entries: Vec<(T, String)>) -> Option<T> {
     let mut picked = None;
-    row(ui, label, "", |ui| {
-        let combo = ComboBox::from_id_salt(label).width(150.0).selected_text(name(current));
-        let combo = drop_down(ui, combo).show_ui(ui, |ui| {
-            for value in std::iter::once(None).chain((0..names.len() as i32).map(Some)) {
-                if ui.selectable_label(current == value, name(value)).clicked() {
-                    picked = Some(value);
-                }
+    let shown = entries.iter().find(|(value, _)| *value == current).map_or("Unknown", |(_, name)| name);
+    let combo = ComboBox::from_id_salt(id).width(150.0).selected_text(shown);
+    let combo = drop_down(ui, combo).show_ui(ui, |ui| {
+        for (value, name) in &entries {
+            if ui.selectable_label(current == *value, name).clicked() {
+                picked = Some(*value);
             }
-        });
-        drop_down_edge(ui, &combo.response);
+        }
     });
+    drop_down_edge(ui, &combo.response);
     picked
 }
 

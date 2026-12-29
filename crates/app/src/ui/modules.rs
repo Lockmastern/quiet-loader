@@ -1,41 +1,65 @@
 //! The modules the agent offers. Names, texts, ranges and categories come from the agent.
 use super::section;
-use super::visuals::optional_slider;
-use super::widgets::{divider, footnote, row, toggle, warning};
+use super::visuals::{optional_slider, pick};
+use super::widgets::{divider, empty, footnote, list, row, toggle, warning};
 use crate::app::App;
 use egui::Ui;
 use protocol::{Category, Command, Module};
 
-/// A tab with nothing but modules that change the game for others.
+const PERFORMANCE: &str = "Performance";
+const RESTRICTED: &str =
+    "These work while you are alone, in private rooms and in modded rooms. They pause in normal public rooms.";
+
+/// A tab with nothing but modules.
 pub fn page(app: &mut App, ui: &mut Ui, category: Category) {
-    if app.state.modules.iter().any(|m| m.category == category && m.paused) {
-        warning(ui, "Paused: this is a normal public room.");
+    if app.state.modules.iter().any(|m| m.category == category) {
+        groups(app, ui, category);
+    } else {
+        list(ui, |ui| empty(ui, "Nothing here yet."));
     }
-    groups(app, ui, category);
-    footnote(ui, "These work while you are alone, in private rooms and in modded rooms. They pause in normal public rooms.");
 }
 
 /// The modules of one category, with a card for each group.
 pub fn groups(app: &mut App, ui: &mut Ui, category: Category) {
     let modules: Vec<Module> = app.state.modules.iter().filter(|m| m.category == category).cloned().collect();
-    for group in modules.chunk_by(|a, b| a.group == b.group) {
-        section(app, ui, "modules", &group[0].group, |app, ui| {
-            for (i, module) in group.iter().enumerate() {
-                if i > 0 {
-                    divider(ui);
-                }
-                let saved = app.settings.modules.get(&module.id).copied();
-                let Some((value, finished)) = line(ui, module, saved) else { continue };
-                match value {
-                    Some(value) => app.settings.modules.insert(module.id.clone(), value),
-                    None => app.settings.modules.remove(&module.id),
-                };
-                if finished {
-                    app.send(module.name.clone(), Command::SetModule { module: module.id.clone(), value });
-                }
-            }
-        });
+    for group in modules.chunk_by(|a, b| a.group == b.group).filter(|g| g[0].group != PERFORMANCE) {
+        if group.iter().any(|m| m.paused) {
+            warning(ui, "Paused: this is a normal public room.");
+        }
+        section(app, ui, "modules", &group[0].group, |app, ui| lines(app, ui, group));
+        if category == Category::Visual && group.iter().any(|m| m.restricted) {
+            footnote(ui, RESTRICTED);
+        }
         ui.add_space(12.0);
+    }
+    if category != Category::Visual && modules.iter().any(|m| m.restricted) {
+        footnote(ui, RESTRICTED);
+    }
+}
+
+/// The modules that belong in the Dashboard's own Performance card, below its other rows.
+pub fn performance(app: &mut App, ui: &mut Ui) {
+    let modules: Vec<Module> = app.state.modules.iter().filter(|m| m.group == PERFORMANCE).cloned().collect();
+    if !modules.is_empty() {
+        divider(ui);
+        lines(app, ui, &modules);
+    }
+}
+
+fn lines(app: &mut App, ui: &mut Ui, modules: &[Module]) {
+    for (i, module) in modules.iter().enumerate() {
+        if i > 0 {
+            divider(ui);
+        }
+        let saved = app.settings.modules.get(&module.id).copied();
+        let Some((value, finished)) = line(ui, module, saved) else { continue };
+        match value {
+            Some(value) => app.settings.modules.insert(module.id.clone(), value),
+            None => app.settings.modules.remove(&module.id),
+        };
+        if finished {
+            app.send(module.name.clone(), Command::SetModule { module: module.id.clone(), value });
+        }
     }
 }
 
@@ -47,7 +71,15 @@ fn line(ui: &mut Ui, module: &Module, saved: Option<f32>) -> Option<(Option<f32>
     }
     let mut on = saved.is_some();
     let mut value = saved.unwrap_or(module.default);
-    let finished = if module.max > module.min {
+    let finished = if !module.choices.is_empty() {
+        row(ui, &module.name, &module.about, |ui| {
+            let toggled = toggle(ui, &mut on, &module.name).changed();
+            let choices = module.choices.iter().enumerate().map(|(i, name)| (i as f32, name.clone()));
+            let picked = ui.add_enabled_ui(on, |ui| pick(ui, &module.id, value, choices.collect())).inner;
+            value = picked.unwrap_or(value);
+            (toggled || picked.is_some()).then_some(true)
+        })?
+    } else if module.max > module.min {
         let range = module.min..=module.max;
         optional_slider(ui, &module.name, &module.about, &mut on, &mut value, range, module.step, &module.suffix)?
     } else {
@@ -88,6 +120,23 @@ mod tests {
         let edits = click_along(&module, Some(50.0));
         assert!(edits.contains(&(None, true)));
         assert!(edits.iter().any(|(value, _)| value.is_some_and(|v| v > 80.0)));
+
+        // A list, which opens on a click and sends only what is picked in it.
+        module.choices = vec!["Box".into(), "Chams".into()];
+        module.default = 0.0;
+        assert!(click_along(&module, None).iter().all(|e| *e == (Some(0.0), true)));
+        assert!(click_along(&module, Some(1.0)).iter().all(|e| *e == (None, true)));
+        let ctx = Context::default();
+        let mut picked = Vec::new();
+        let mut click = |at| {
+            for events in [vec![], vec![Event::PointerMoved(at)], vec![press(at, true)], vec![press(at, false)]] {
+                picked.extend(frame(&ctx, events, |ui| line(ui, &module, Some(1.0))));
+            }
+        };
+        let open = (300..600).step_by(8).map(|x| pos2(x as f32, 18.0));
+        let entry = (30..90).step_by(6).map(|y| pos2(500.0, y as f32));
+        open.chain(entry).for_each(&mut click);
+        assert!(picked.contains(&(Some(0.0), true)), "{picked:?}");
 
         module.unavailable = Some("missing".into());
         assert!(click_along(&module, Some(50.0)).is_empty());

@@ -25,10 +25,9 @@ namespace QuietAgent
             var visuals = new Visuals();
             var comfort = new Comfort();
             var modules = new ModuleHost(text => Log("notice", text),
-                new SpeedBoost(), new Gravity(), new Fly(), new FlyThroughWalls(), new Platforms(),
-                new NoFog(), new NoParticles(), new BlackAndWhite(), new NameTags(), new BackgroundSaver(visuals),
-                new PlayerBoxes(), new Tracers(), new NoTagFreeze(),
-                new GameVolume(), new BackgroundMute(), new Vibration(),
+                new SpeedBoost(), new Gravity(), new Fly(), new FlyThroughWalls(), new Platforms(), new NoTagFreeze(),
+                new NoFog(), new NoParticles(), new BlackAndWhite(), new Esp(), new Tracers(), new NameTags(),
+                new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(), new Vibration(),
                 new MuteEveryone(comfort), new JoinNotices());
             features = new Feature[]
                 { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Reporting(), modules };

@@ -1,5 +1,4 @@
 //! The window. Each tab has its own file, and `glass` and `lite` hold the two looks.
-mod connect;
 mod dashboard;
 #[cfg(feature = "lite")]
 #[path = "lite/sound.rs"]
@@ -32,12 +31,12 @@ pub use layout::show;
 pub use theme::apply as style;
 
 const TABS: [(Tab, &str, &str); 7] = [
-    (Tab::Connect, "Connect", icons::LINK),
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
     (Tab::Movement, "Movement", icons::WALK),
     (Tab::Visuals, "Visuals", icons::SUN),
     (Tab::Room, "Room", icons::PEOPLE),
     (Tab::Advantage, "Advantage", icons::BOLT),
+    (Tab::Stealth, "Stealth", icons::HIDDEN),
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
 
@@ -67,7 +66,6 @@ pub fn logo() -> egui::IconData {
 
 fn page_body(app: &mut App, ui: &mut Ui) {
     match app.tab {
-        Tab::Connect => connect::show(app, ui),
         Tab::Log => log::show(app, ui),
         _ if app.status() != Status::Connected => {
             card(ui, |ui| {
@@ -77,16 +75,17 @@ fn page_body(app: &mut App, ui: &mut Ui) {
                     ui.add_space(10.0);
                     ui.label(RichText::new("Not connected").font(semibold(17.0)));
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Start Gorilla Tag, then inject from the Connect tab.").color(TEXT_DIM));
+                    ui.label(RichText::new("Start Gorilla Tag, then load the menu from the Log tab.").color(TEXT_DIM));
                     ui.add_space(14.0);
-                    if primary_button(ui, true, "Go to Connect").clicked() {
-                        app.tab = Tab::Connect;
+                    if primary_button(ui, true, "Go to Log").clicked() {
+                        app.tab = Tab::Log;
                     }
                 });
                 ui.add_space(26.0);
             });
         }
         Tab::Dashboard => dashboard::show(app, ui),
+        Tab::Stealth => modules::page(app, ui, Category::Stealth),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),
@@ -123,8 +122,8 @@ pub fn status_text(status: &Status) -> (Color32, &'static str) {
     match status {
         Status::NoGame => (Color32::GRAY, "Game not running"),
         Status::Looking => (WARN, "Checking the game"),
-        Status::Ready => (WARN, "Ready to inject"),
-        Status::Injecting => (WARN, "Injecting"),
+        Status::Ready => (WARN, "Ready to load"),
+        Status::Injecting => (WARN, "Loading"),
         Status::WaitingForAgent => (WARN, "Waiting for the agent"),
         Status::Connected => (GOOD, "Connected"),
     }
