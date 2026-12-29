@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using QuietAgent.Features;
+using UnityEngine;
 
 namespace QuietAgent.Modules
 {
@@ -27,7 +28,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "join_notices";
         public override string Name => "Tell me who joins and leaves";
-        public override string About => "Shows a message here and adds it to the log";
+        public override string About => "Shows a message here, in the game and in the log";
         public override Category Category => Category.Room;
         public override string Group => "Room tools";
         string room;
@@ -60,7 +61,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "tag_notices";
         public override string Name => "Tell me who gets tagged";
-        public override string About => "Shows a message here and adds it to the log";
+        public override string About => "Shows a message here, in the game and in the log";
         public override Category Category => Category.Room;
         public override string Group => "Room tools";
         Dictionary<int, bool> known;
@@ -110,6 +111,53 @@ namespace QuietAgent.Modules
         }
 
         public override void Undo() => master = null;
+    }
+
+    public sealed class WhoTalks : Module
+    {
+        public override string Id => "who_talks";
+        public override string Name => "Who is talking";
+        public override string About => "Their names in the corner of your view";
+        public override Category Category => Category.Room;
+        public override string Group => "Hearing";
+        readonly Dictionary<string, float> heard = new Dictionary<string, float>();
+
+        public override void Apply(float value)
+        {
+            var cache = VRRigCache.Instance;
+            if (cache != null)
+                foreach (var rig in VRRigCache.ActiveRigContainers)
+                    if (rig != null && rig.Creator != null && !rig.Creator.IsNull && !rig.Creator.IsLocal && Voices.Level(rig) > 0.02f)
+                        heard[rig.Creator.SanitizedNickName ?? ""] = Time.unscaledTime;
+            // Names stay for a moment, so they do not flicker between words.
+            foreach (var name in heard.Where(h => h.Value < Time.unscaledTime - 1.2f).Select(h => h.Key).ToList()) heard.Remove(name);
+            Hud.Line("e", heard.Count == 0 ? null : "Talking: " + string.Join(", ", heard.Keys.OrderBy(n => n).Take(4)) + (heard.Count > 4 ? " ..." : ""));
+        }
+
+        public override void Undo()
+        {
+            heard.Clear();
+            Hud.Line("e", null);
+        }
+    }
+
+    public sealed class FocusVoice : Module
+    {
+        readonly Comfort comfort;
+        public FocusVoice(Comfort comfort) => this.comfort = comfort;
+
+        public override string Id => "focus_voice";
+        public override string Name => "Focus voice";
+        public override string About => "Everyone but the player you look at is only this loud";
+        public override Category Category => Category.Room;
+        public override string Group => "Hearing";
+        public override float Max => 90;
+        public override float Step => 5;
+        public override float Default => 20;
+        public override string Suffix => "%";
+
+        public override void Apply(float value) => comfort.Others = value / 100;
+        public override void Undo() => comfort.Others = null;
     }
 
     public sealed class VoiceLimiter : Module

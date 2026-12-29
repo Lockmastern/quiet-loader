@@ -25,23 +25,26 @@ namespace QuietAgent
         {
             var visuals = new Visuals();
             var comfort = new Comfort();
-            var modules = new ModuleHost(text => Log("notice", text),
-                new SpeedBoost(), new Gravity(), new SlowFall(),
+            var modules = new ModuleHost(Log,
+                new SpeedBoost(), new SpeedLimit(), new PullMod(), new Gravity(), new SlowFall(), new Bounce(),
                 new Fly(), new FlyThroughWalls(), new Swim(),
-                new Jetpack(), new Dash(), new Grapple(), new Checkpoint(),
+                new WebSwing(), new Glide(), new AirControl(), new AirBrake(),
+                new Jetpack(), new Dash(), new Grapple(), new Checkpoint(), new Rewind(),
                 new Platforms(), new WallWalk(), new SurfaceGrip(), new LongArms(), new NoTagFreeze(),
                 new NoFog(), new NoParticles(), new BlackAndWhite(), new ColorFilter(),
-                new Esp(), new EspDistance(), new Tracers(), new NameTags(), new HideCosmetics(),
-                new Crosshair(), new Readout(), new HandTrails(),
-                new TagReach(), new ShowTagReach(), new TaggerAlarm(), new NearestLine(), new PlayersLeft(),
+                new Esp(), new EspDistance(), new Tracers(), new PlayerTrails(), new Radar(), new EspColors(),
+                new NameTags(), new NameDetails(), new HideCosmetics(),
+                new Crosshair(), new Readout(), new HandTrails(), new LandingMarker(), new SpeedLines(),
+                new TagReach(), new ShowTagReach(), new ReachLight(), new TagCounter(),
+                new TaggerAlarm(), new TaggerArrows(), new NearestLine(), new PlayersLeft(), new SurvivalTimer(),
                 new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(),
-                new Vibration(), new MusicVolume(), new BreakReminder(), new BatteryWarning(),
+                new Vibration(), new MusicVolume(), new BreakReminder(), new LagWarning(), new BatteryWarning(),
                 new MuteEveryone(comfort), new JoinNotices(), new TagNotices(), new HostNotices(),
-                new VoiceLimiter(comfort), new NearbyVoices(comfort));
+                new VoiceLimiter(comfort), new NearbyVoices(comfort), new FocusVoice(comfort), new WhoTalks(), new HandTaps());
             void SendNow(JObject message) { if (pipes.Connected) Send(message); }
             menu = new Menu(SendNow);
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), modules, menu };
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), modules, new Notifications(), menu };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }

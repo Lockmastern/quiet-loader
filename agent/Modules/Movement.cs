@@ -41,6 +41,9 @@ namespace QuietAgent.Modules
 
     public sealed class Gravity : MovementModule
     {
+        /// <summary>What is left of the game's own gravity.</summary>
+        public static float Share { get; private set; } = 1;
+
         public override string Id => "gravity";
         public override string Name => "Gravity";
         public override string About => "Lower for long jumps, 100% is normal";
@@ -52,13 +55,14 @@ namespace QuietAgent.Modules
 
         public override void EveryPhysicsStep(float value)
         {
+            Share = value / 100;
             var player = GTPlayer.Instance;
             // Flying already cancels all of it.
             if (player == null || Fly.Flying) return;
             player.playerRigidBody.AddForce(Physics.gravity * (value / 100 - 1), ForceMode.Acceleration);
         }
 
-        public override void Undo() { }
+        public override void Undo() => Share = 1;
     }
 
     public sealed class SlowFall : MovementModule
@@ -314,7 +318,7 @@ namespace QuietAgent.Modules
             var player = GTPlayer.Instance;
             if (player == null) return;
             Hold(ref left, Controls.Held(Button.LeftPlatform), player.LeftHand.controllerTransform, player.scale);
-            Hold(ref right, Controls.Held(Button.RightPlatform), player.RightHand.controllerTransform, player.scale);
+            Hold(ref right, !PullMod.On && Controls.Held(Button.RightPlatform), player.RightHand.controllerTransform, player.scale);
         }
 
         static void Hold(ref GameObject block, bool held, Transform hand, float scale)

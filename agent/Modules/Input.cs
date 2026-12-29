@@ -2,11 +2,14 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.XR;
+using Valve.VR;
+using CommonUsages = UnityEngine.XR.CommonUsages;
+using InputDevices = UnityEngine.XR.InputDevices;
 
 namespace QuietAgent.Modules
 {
     /// <summary>Everything a module can ask for, on the controllers and on a monitor.</summary>
-    public enum Button { Fly, Jetpack, Dash, WallWalk, Grapple, Save, Return, LeftPlatform, RightPlatform }
+    public enum Button { Fly, Jetpack, Dash, WallWalk, Grapple, Save, Return, LeftPlatform, RightPlatform, Pull, SwingLeft, SwingRight, Glide, Brake, Rewind }
 
     /// <summary>
     /// The controller buttons in VR, keys and the mouse on a monitor. Modules get nothing while
@@ -26,7 +29,7 @@ namespace QuietAgent.Modules
             if (MenuOpen) return false;
             var hands = Hands;
             if (button == Button.LeftPlatform) return hands != null && hands.leftGrab;
-            if (button == Button.RightPlatform) return hands != null && hands.rightGrab;
+            if (button == Button.RightPlatform || button == Button.Pull) return hands != null && hands.rightGrab;
             if (!VR)
                 switch (button)
                 {
@@ -36,8 +39,14 @@ namespace QuietAgent.Modules
                     case Button.Grapple: return Mouse(UnityEngine.InputSystem.Mouse.current?.rightButton);
                     case Button.Save: return Key(UnityEngine.InputSystem.Key.R);
                     case Button.Return: return Key(UnityEngine.InputSystem.Key.T);
+                    case Button.SwingRight: return Mouse(UnityEngine.InputSystem.Mouse.current?.rightButton);
+                    case Button.Glide: return Key(UnityEngine.InputSystem.Key.LeftShift);
+                    case Button.Brake: return Key(UnityEngine.InputSystem.Key.B);
+                    case Button.Rewind: return Key(UnityEngine.InputSystem.Key.V);
                     default: return false;
                 }
+            if (button == Button.Brake) return StickPressed(XRNode.LeftHand);
+            if (button == Button.Rewind) return StickPressed(XRNode.RightHand);
             if (hands == null) return false;
             switch (button)
             {
@@ -45,8 +54,38 @@ namespace QuietAgent.Modules
                 case Button.Jetpack: return hands.leftControllerPrimaryButton;
                 case Button.Dash: return hands.rightControllerSecondaryButton;
                 case Button.WallWalk: return hands.leftGrab;
+                case Button.Glide: return false; // Glide looks at the arms.
+                case Button.SwingRight:
                 case Button.Grapple: return hands.rightControllerIndexFloat > 0.5f;
                 default: return hands.leftControllerIndexFloat > 0.5f; // Checkpoint tells a hold from a tap.
+            }
+        }
+
+        static bool StickPressed(XRNode hand)
+        {
+            if (InputDevices.GetDeviceAtXRNode(hand).TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool pressed) && pressed) return true;
+            // SteamVR has its own list of buttons, which only exists while it runs.
+            if (XRSettings.loadedDeviceName.IndexOf("OpenVR", System.StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return hand == XRNode.LeftHand
+                ? SteamVR_Actions.gorillaTag_LeftJoystickClick.GetState(SteamVR_Input_Sources.LeftHand)
+                : SteamVR_Actions.gorillaTag_RightJoystickClick.GetState(SteamVR_Input_Sources.RightHand);
+        }
+
+        /// <summary>The left stick or WASD. Forward is up.</summary>
+        public static Vector2 Steer
+        {
+            get
+            {
+                if (MenuOpen) return Vector2.zero;
+                if (!VR)
+                {
+                    float Axis(Key more, Key less) => (Key(more) ? 1 : 0) - (Key(less) ? 1 : 0);
+                    return Vector2.ClampMagnitude(new Vector2(
+                        Axis(UnityEngine.InputSystem.Key.D, UnityEngine.InputSystem.Key.A),
+                        Axis(UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.S)), 1);
+                }
+                var stick = Hands != null ? Hands.leftControllerPrimary2DAxis : Vector2.zero;
+                return stick.magnitude < 0.2f ? Vector2.zero : stick;
             }
         }
 

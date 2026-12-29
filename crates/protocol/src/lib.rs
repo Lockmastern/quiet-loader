@@ -45,6 +45,17 @@ pub enum ReportReason {
     Toxicity,
 }
 
+/// Sets the color of a notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoticeKind {
+    Info,
+    On,
+    Off,
+    Warning,
+    Error,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
@@ -67,6 +78,8 @@ pub enum Command {
     /// The shared memory that holds the menu's picture. See `crates/app/src/lite/panel.rs`.
     MenuPicture { name: String },
     CloseMenu,
+    /// A card in the user's view. `corner`: top right, top left, bottom right, bottom left.
+    Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, sound: bool },
     Unload,
 }
 
@@ -253,6 +266,18 @@ mod tests {
         assert_eq!(m, Message::Pointer { at: None, down: false, scroll: -2.0 });
         let m: Message = serde_json::from_str(r#"{"type":"menu","open":true}"#).unwrap();
         assert_eq!(m, Message::Menu { open: true });
+    }
+
+    #[test]
+    fn notifications() {
+        let command =
+            Command::Notify { kind: NoticeKind::On, text: "Fly: on".into(), corner: 1, seconds: 5.0, sound: false };
+        let json = serde_json::to_value(&command).unwrap();
+        // Read by agent/Features/Notifications.cs.
+        assert_eq!(
+            json,
+            serde_json::json!({"cmd":"notify","kind":"on","text":"Fly: on","corner":1,"seconds":5.0,"sound":false})
+        );
     }
 
     #[test]

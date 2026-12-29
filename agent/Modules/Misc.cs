@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Photon.Pun;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -24,7 +25,7 @@ namespace QuietAgent.Modules
             if (Time.unscaledTime - since < value * 60) return;
             since = Time.unscaledTime;
             string text = $"{value:0} minutes played. Time for a break";
-            Say(text);
+            SayOutside(text);
             Hud.Message("break", text, 10);
         }
 
@@ -33,6 +34,48 @@ namespace QuietAgent.Modules
             since = null;
             Hud.EndMessage("break");
         }
+    }
+
+    public sealed class LagWarning : Module
+    {
+        const float Quiet = 30;
+
+        public override string Id => "lag_warning";
+        public override string Name => "Lag warning";
+        public override string About => "Tells you when FPS falls below this, or ping goes above 200 ms";
+        public override Category Category => Category.Misc;
+        public override string Group => "Reminders";
+        public override float Min => 20;
+        public override float Max => 120;
+        public override float Step => 5;
+        public override float Default => 50;
+        public override string Suffix => " fps";
+        int frames;
+        float since, nextFps, nextPing;
+
+        public override void EveryFrame(float value)
+        {
+            frames++;
+            float now = Time.unscaledTime;
+            if (since == 0) { (since, frames) = (now, 0); return; }
+            if (now - since < 3) return;
+            float fps = frames / (now - since);
+            (since, frames) = (now, 0);
+            // The game slows itself down behind other windows.
+            if (fps < value && now > nextFps && Application.isFocused)
+            {
+                nextFps = now + Quiet;
+                Warn($"Low frame rate: {fps:0} FPS");
+            }
+            int ping = PhotonNetwork.InRoom ? PhotonNetwork.GetPing() : 0;
+            if (ping > 200 && now > nextPing)
+            {
+                nextPing = now + Quiet;
+                Warn($"High ping: {ping} ms");
+            }
+        }
+
+        public override void Undo() => since = nextFps = nextPing = 0;
     }
 
     public sealed class BatteryWarning : Module
@@ -55,7 +98,7 @@ namespace QuietAgent.Modules
                 if (level >= Low + 0.05f) warned.Remove(hand);
                 if (level >= Low || !warned.Add(hand)) continue;
                 string text = $"{(hand == XRNode.LeftHand ? "Left" : "Right")} controller: {level * 100:0}% battery";
-                Say(text);
+                SayOutside(text);
                 Hud.Message("battery" + hand, text, 8);
             }
         }

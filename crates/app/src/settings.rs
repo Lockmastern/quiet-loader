@@ -24,6 +24,14 @@ pub struct Settings {
     /// Hide names and room codes.
     pub streamer: bool,
     pub on_top: bool,
+    pub start_minimized: bool,
+    /// Cards in the game, with the menu closed.
+    pub notices: bool,
+    /// Top right, top left, bottom right, bottom left.
+    pub notice_corner: u8,
+    pub notice_seconds: f32,
+    pub notice_sound: bool,
+    pub presets: [Option<Preset>; 3],
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
 }
@@ -43,8 +51,48 @@ impl Default for Settings {
             panic_key: false,
             streamer: false,
             on_top: false,
+            start_minimized: false,
+            notices: true,
+            notice_corner: 0,
+            notice_seconds: 5.0,
+            notice_sound: false,
+            presets: Default::default(),
             modules: BTreeMap::new(),
         }
+    }
+}
+
+/// Everything that changes the game, saved to be used again.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preset {
+    pub fps_cap: Option<i32>,
+    pub render_scale: Option<f32>,
+    pub quality: Option<i32>,
+    pub time: Option<i32>,
+    pub weather: Weather,
+    pub modules: BTreeMap<String, f32>,
+}
+
+impl Settings {
+    pub fn preset(&self) -> Preset {
+        Preset {
+            fps_cap: self.fps_cap,
+            render_scale: self.render_scale,
+            quality: self.quality,
+            time: self.time,
+            weather: self.weather,
+            modules: self.modules.clone(),
+        }
+    }
+
+    pub fn use_preset(&mut self, preset: Preset) {
+        self.fps_cap = preset.fps_cap;
+        self.render_scale = preset.render_scale;
+        self.quality = preset.quality;
+        self.time = preset.time;
+        self.weather = preset.weather;
+        self.modules = preset.modules;
     }
 }
 
@@ -101,6 +149,8 @@ mod tests {
         std::fs::write(&path, r#"{"fps_cap":60}"#).unwrap();
         assert_eq!(load(&path), Settings { fps_cap: Some(60), ..Default::default() });
         assert!(load(&path).game_menu && !load(&path).panic_key, "files from before 0.1.9");
+        let old = load(&path);
+        assert!(old.notices && !old.start_minimized && old.presets == [None, None, None], "files from before 0.2.0");
         std::fs::write(&path, r#"{"modules":{"player_boxes":1.0}}"#).unwrap();
         assert_eq!(load(&path).modules, [("esp".to_string(), 0.0)].into());
         std::fs::write(&path, "{broken").unwrap();

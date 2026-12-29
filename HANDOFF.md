@@ -60,6 +60,12 @@ The picture on a monitor comes from the game's "Shoulder Camera", not `Camera.ma
 
 The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so speed boost uses `siJumpMultiplier`. ESP, lines, names and disable tag freeze were tried on a stand-in, not on real players, and everything that needs a controller, the in-game menu included, with simulated buttons and not in VR.
 
+The game caps a push-off at `maxJumpSpeed` in `GTPlayer.LateUpdate`. `SpeedLimit` (`Modules/Launch.cs`) gives the rest back in the frame after, when `didAJump` is set. A module that takes a button from another names it in `Replaces`, and the user gets a notification.
+
+## Notifications
+
+`App::toast` sends a card to `agent/Features/Notifications.cs`. Agent messages also go through the app, so streamer mode can hide names. The app sends them without a label: an unlabeled command that fails must never notify, or it would do so for ever. Agent log levels: "notice" and "warning" also show in the game, "outside" only in the window.
+
 ## Voice and platform
 
 `agent/Features/Voices.cs` sends voice levels up to 12 times a second in their own message, because the state report runs only 4 times a second. The platform comes from the game's `platform` player property. It is not clear that other players always share it. If it is missing, it is guessed from login items (`S. FIRST LOGIN`, `FIRST LOGIN`), which is common knowledge among modders and not confirmed in the game's code. The app then says "Probably".
@@ -84,4 +90,4 @@ The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy.

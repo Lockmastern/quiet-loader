@@ -183,6 +183,9 @@ impl ApplicationHandler<Wake> for Shell {
         self.view = Some(View { window, input, info: ViewportInfo::default() });
         self.frame(events);
         if let Some(view) = &self.view {
+            if self.app.settings.start_minimized {
+                view.window.set_minimized(true);
+            }
             view.window.set_visible(true);
             quiet_loader::ui::sound::startup();
         }

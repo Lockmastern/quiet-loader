@@ -10,6 +10,7 @@ mod layout;
 pub mod keyboard;
 mod log;
 mod misc;
+mod presets;
 mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]

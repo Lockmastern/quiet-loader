@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using GorillaLocomotion;
 using UnityEngine;
@@ -56,7 +57,8 @@ namespace QuietAgent.Modules
         public override string Group => "Tagging";
         readonly Draw.Shapes balls = new Draw.Shapes(PrimitiveType.Sphere);
         readonly Draw.Lines rings = new Draw.Lines();
-        static readonly Color Fill = new Color(1f, 0.45f, 0f, 0.18f), Edge = new Color(1f, 0.45f, 0f, 0.9f);
+        static readonly Color Fill = new Color(1f, 0.45f, 0f, 0.18f), Edge = new Color(1f, 0.45f, 0f, 0.9f),
+            NearFill = new Color(0.2f, 1f, 0.3f, 0.35f), NearEdge = new Color(0.2f, 1f, 0.3f, 1f);
 
         public override void EveryFrame(float value)
         {
@@ -67,11 +69,13 @@ namespace QuietAgent.Modules
             rings.Begin();
             foreach (var hand in new[] { tagger.leftHandTransform, tagger.rightHandTransform })
             {
-                balls.Add(Fill, hand.position, Quaternion.identity, Vector3.one * radius * 2);
+                bool near = ReachLight.On && ReachLight.Near(hand.position, radius);
+                Color fill = near ? NearFill : Fill, edge = near ? NearEdge : Edge;
+                balls.Add(fill, hand.position, Quaternion.identity, Vector3.one * radius * 2);
                 var facing = Quaternion.LookRotation(hand.position - camera.transform.position);
                 var points = Enumerable.Range(0, 32).Select(i =>
                     hand.position + facing * (Quaternion.Euler(0, 0, i * 360f / 32) * Vector3.up) * radius);
-                rings.Add(Edge, 0.004f * player.scale, true, points.ToArray());
+                rings.Add(edge, 0.004f * player.scale, true, points.ToArray());
             }
             balls.End();
             rings.End();
@@ -81,6 +85,144 @@ namespace QuietAgent.Modules
         {
             balls.Clear();
             rings.Clear();
+        }
+    }
+
+    public sealed class ReachLight : AdvantageModule
+    {
+        static readonly Collider[] found = new Collider[16];
+
+        public override string Id => "reach_light";
+        public override string Name => "In reach light";
+        public override string About => "Show tag reach turns green when you can touch someone";
+        public override string Group => "Tagging";
+        public static bool On { get; private set; }
+
+        /// <summary>The same check as the game's own.</summary>
+        public static bool Near(Vector3 hand, float radius)
+        {
+            int count = Physics.OverlapSphereNonAlloc(hand, radius, found, UnityLayer.GorillaTagCollider.ToLayerMask(), QueryTriggerInteraction.Collide);
+            var others = Draw.OtherPlayers().ToList();
+            for (int i = 0; i < count; i++)
+                if (others.Contains(found[i].GetComponentInParent<VRRig>())) return true;
+            return false;
+        }
+
+        public override void Apply(float value) => On = true;
+        public override void Undo() => On = false;
+    }
+
+    public sealed class TagCounter : AdvantageModule
+    {
+        public override string Id => "tag_counter";
+        public override string Name => "Tag counter";
+        public override string About => "Your tags in this room, with a sound for each";
+        public override string Group => "Tagging";
+        readonly Dictionary<int, float> touched = new Dictionary<int, float>();
+        HashSet<int> tagged = new HashSet<int>();
+        string room;
+        int count;
+
+        public override void EveryFrame(float value)
+        {
+            // Set by the game while your hand is on a player you can tag.
+            var other = GorillaTagger.Instance != null ? GorillaTagger.Instance.otherPlayer : null;
+            if (other != null && !other.IsNull) touched[other.ActorNumber] = Time.unscaledTime;
+        }
+
+        public override void Apply(float value)
+        {
+            var network = NetworkSystem.Instance;
+            string now = network != null && network.InRoom ? network.RoomName : null;
+            var current = new HashSet<int>();
+            foreach (var rig in Draw.OtherPlayers())
+                if (Tagged(rig) && rig.Creator != null) current.Add(rig.Creator.ActorNumber);
+            if (now != room) (room, count) = (now, 0);
+            else
+                foreach (int actor in current)
+                {
+                    // Tagged since the last look, and by you a moment ago.
+                    if (tagged.Contains(actor) || !touched.TryGetValue(actor, out float at) || Time.unscaledTime - at > 2) continue;
+                    count++;
+                    Chime.Play(1320, 0.3f);
+                }
+            tagged = current;
+            Hud.Line("d", room == null ? null : $"Tags: {count}");
+        }
+
+        public override void Undo()
+        {
+            touched.Clear();
+            tagged.Clear();
+            (room, count) = (null, 0);
+            Hud.Line("d", null);
+        }
+    }
+
+    public sealed class TaggerArrows : AdvantageModule
+    {
+        public override string Id => "tagger_arrows";
+        public override string Name => "Tagger arrows";
+        public override string About => "Arrows that point at taggers you cannot see, up to this far away";
+        public override string Group => "Awareness";
+        public override float Min => 5;
+        public override float Max => 60;
+        public override float Step => 5;
+        public override float Default => 25;
+        public override string Suffix => " m";
+        readonly Sprites arrows = new Sprites(3930, Draw.Arrow());
+
+        public override void EveryFrame(float value)
+        {
+            var camera = Draw.View();
+            if (camera == null) return;
+            arrows.Begin();
+            if (!MeTagged)
+                foreach (var rig in Draw.OtherPlayers())
+                {
+                    var way = camera.transform.InverseTransformPoint(rig.transform.position);
+                    if (!Tagged(rig) || way.magnitude > value) continue;
+                    var seen = camera.WorldToViewportPoint(rig.transform.position);
+                    if (seen.z > 0 && seen.x > 0.05f && seen.x < 0.95f && seen.y > 0.05f && seen.y < 0.95f) continue;
+                    // Like a compass: up is ahead, down is behind.
+                    float angle = Mathf.Atan2(way.x, way.z);
+                    float close = 1 - way.magnitude / value;
+                    var color = Draw.Tagged;
+                    color.a = 0.45f + 0.55f * close;
+                    arrows.Add(camera, color, new Vector2(Mathf.Sin(angle), Mathf.Cos(angle)) * 0.34f, Vector2.one * Mathf.Lerp(0.05f, 0.09f, close), -angle * Mathf.Rad2Deg);
+                }
+            arrows.End();
+        }
+
+        public override void Undo() => arrows.Clear();
+    }
+
+    public sealed class SurvivalTimer : AdvantageModule
+    {
+        public override string Id => "survival_timer";
+        public override string Name => "Survival timer";
+        public override string About => "How long you have not been tagged, and your best time";
+        public override string Group => "Awareness";
+        float? since;
+        float best;
+
+        static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+
+        public override void Apply(float value)
+        {
+            // Alone there is nobody to run from.
+            if (MeTagged || !Draw.OtherPlayers().Any()) since = null;
+            else since ??= Time.unscaledTime;
+            float now = since.HasValue ? Time.unscaledTime - since.Value : 0;
+            best = Mathf.Max(best, now);
+            string state = since.HasValue ? "Free for " + Clock(now) : MeTagged ? "Tagged" : "Nobody else here";
+            Hud.Line("c", $"{state}, best {Clock(best)}");
+        }
+
+        public override void Undo()
+        {
+            since = null;
+            Hud.Line("c", null);
         }
     }
 

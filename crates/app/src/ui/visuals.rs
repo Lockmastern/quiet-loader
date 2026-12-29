@@ -5,7 +5,7 @@ use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
 use protocol::{Category, Command, Weather};
 
 /// True once an edit is finished, so dragging does not send a command per frame.
-fn finished(r: &Response) -> bool {
+pub fn finished(r: &Response) -> bool {
     r.drag_stopped() || (r.changed() && !r.dragged())
 }
 

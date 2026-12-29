@@ -37,8 +37,15 @@ namespace QuietAgent.Modules
         public float? Value { get; internal set; }
         public bool Paused { get; internal set; }
         public string Unavailable { get; internal set; }
-        /// <summary>Shows a message in the app.</summary>
-        public Action<string> Say { get; internal set; }
+        /// <summary>Modules that this one takes a button from.</summary>
+        public virtual string[] Replaces => Array.Empty<string>();
+
+        internal Action<string, string> Tell { get; set; }
+        /// <summary>Shows a message in the app and in the game.</summary>
+        protected void Say(string text) => Tell("notice", text);
+        protected void Warn(string text) => Tell("warning", text);
+        /// <summary>For the app only, because the module shows it in the game itself.</summary>
+        protected void SayOutside(string text) => Tell("outside", text);
 
         /// <summary>Throws if this game version lacks something the module needs.</summary>
         public virtual void Probe() { }

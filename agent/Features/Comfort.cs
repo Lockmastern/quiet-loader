@@ -23,7 +23,7 @@ namespace QuietAgent.Features
             public float? Volume;
             public AudioSource Source;
             public float OriginalVolume;
-            // What the two hearing modules leave of it.
+            // What the hearing modules leave of it.
             public float Part = 1;
         }
 
@@ -31,6 +31,27 @@ namespace QuietAgent.Features
         internal float? Loudest;
         /// <summary>Voices from farther away are silent.</summary>
         internal float? Farthest;
+        /// <summary>How loud everyone is but the player the user looks at.</summary>
+        internal float? Others;
+        int? focus;
+        float focusUntil;
+
+        bool Shaping => Loudest.HasValue || Farthest.HasValue || Others.HasValue;
+
+        /// <summary>Looking away for a moment does not end it.</summary>
+        void Focus(Transform head)
+        {
+            int? best = null;
+            float least = 15;
+            foreach (var rig in VRRigCache.ActiveRigContainers)
+            {
+                if (rig == null || rig.Rig == null || rig.Creator == null || rig.Creator.IsNull || rig.Creator.IsLocal) continue;
+                float angle = Vector3.Angle(head.forward, rig.Rig.transform.position - head.position);
+                if (angle < least) (best, least) = (rig.Creator.ActorNumber, angle);
+            }
+            if (best.HasValue) (focus, focusUntil) = (best, Time.unscaledTime + 3);
+            else if (Time.unscaledTime > focusUntil) focus = null;
+        }
 
         readonly Dictionary<int, Change> changes = new Dictionary<int, Change>();
         string room;
@@ -105,26 +126,30 @@ namespace QuietAgent.Features
         }
 
         /// <summary>Quiet at once, and louder again slowly, so it does not pump between words.</summary>
-        internal static float NextPart(float part, float level, float distance, float? loudest, float? farthest, float seconds)
+        internal static float NextPart(float part, float level, float distance, float? loudest, float? farthest, float seconds, float share = 1)
         {
             float want = loudest.HasValue && level > loudest ? loudest.Value / level : 1;
             // Fades over the last meter.
             if (farthest.HasValue) want *= Mathf.Clamp01(farthest.Value + 1 - distance);
+            want *= share;
             return want < part ? want : Mathf.MoveTowards(part, want, seconds);
         }
 
         public override void EveryFrame()
         {
-            if (!Loudest.HasValue && !Farthest.HasValue) return;
+            if (!Shaping) return;
             var head = GorillaLocomotion.GTPlayer.Instance;
             if (head == null || VRRigCache.Instance == null) return;
+            if (Others.HasValue) Focus(head.headCollider.transform);
             foreach (var rig in VRRigCache.ActiveRigContainers)
             {
                 if (rig == null || rig.Rig == null || rig.Creator == null || rig.Creator.IsNull || rig.Creator.IsLocal) continue;
                 int actor = rig.Creator.ActorNumber;
                 if (!changes.TryGetValue(actor, out var change)) changes[actor] = change = new Change();
                 float distance = Vector3.Distance(rig.Rig.transform.position, head.headCollider.transform.position);
-                change.Part = NextPart(change.Part, Voices.Level(rig), distance, Loudest, Farthest, Time.unscaledDeltaTime);
+                // With nobody in view, everyone is as loud as before.
+                float share = Others.HasValue && focus.HasValue && focus != actor ? Others.Value : 1;
+                change.Part = NextPart(change.Part, Voices.Level(rig), distance, Loudest, Farthest, Time.unscaledDeltaTime, share);
                 ApplyVolume(rig, change);
             }
         }
@@ -144,7 +169,7 @@ namespace QuietAgent.Features
 
         public override void Tick()
         {
-            if (!Loudest.HasValue && !Farthest.HasValue)
+            if (!Shaping)
                 foreach (var change in changes.Values) change.Part = 1;
             var network = NetworkSystem.Instance;
             string current = network != null && network.InRoom ? network.RoomName : null;

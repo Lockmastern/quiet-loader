@@ -2,10 +2,10 @@
 use crate::hotkey::Hotkey;
 use crate::ipc::{Event, Session};
 use crate::remove;
-use crate::settings::{self, Settings};
+use crate::settings::{self, Preset, Settings};
 use crate::ui;
 use injector::process::Scan;
-use protocol::{Command, Envelope, Hello, Message, State, Weather, PROTOCOL_VERSION};
+use protocol::{Command, Envelope, Hello, Message, NoticeKind, State, Weather, PROTOCOL_VERSION};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -218,8 +218,50 @@ impl App {
 
     fn notify(&mut self, error: bool, text: impl Into<String>) {
         let text = text.into();
+        self.toast(if error { NoticeKind::Error } else { NoticeKind::Info }, &text);
+        self.notify_here(error, text);
+    }
+
+    /// Only in this window.
+    fn notify_here(&mut self, error: bool, text: String) {
         self.add_log(error, text.clone());
         self.notice = Some((Instant::now(), error, text));
+    }
+
+    /// Only in the game.
+    pub fn toast(&mut self, kind: NoticeKind, text: &str) {
+        if let Some(command) = self.toast_command(kind, text) {
+            self.send_quietly(command);
+        }
+    }
+
+    fn toast_command(&self, kind: NoticeKind, text: &str) -> Option<Command> {
+        let s = &self.settings;
+        (self.connected && s.notices).then(|| Command::Notify {
+            kind,
+            text: self.shown(text).replace('\u{2022}', "*"), // The game's font has no bullets.
+            corner: s.notice_corner,
+            seconds: s.notice_seconds,
+            sound: s.notice_sound,
+        })
+    }
+
+    pub fn save_preset(&mut self, slot: usize) {
+        self.settings.presets[slot] = Some(self.settings.preset());
+        self.notify(false, format!("Saved as preset {}", slot + 1));
+    }
+
+    /// Everything that is not in the preset goes back to normal.
+    pub fn use_preset(&mut self, slot: usize) {
+        let Some(preset) = self.settings.presets[slot].clone() else { return };
+        let before = self.settings.preset();
+        self.settings.use_preset(preset.clone());
+        if self.connected {
+            for command in changes(&before, &preset) {
+                self.send("Preset", command);
+            }
+        }
+        self.notify(false, format!("Preset {} is on", slot + 1));
     }
 
     pub fn send(&mut self, label: impl Into<String>, command: Command) {
@@ -228,7 +270,7 @@ impl App {
         self.next_id += 1;
         if self.session.as_ref().is_some_and(|s| s.send(&Envelope { id, command })) {
             self.pending.insert(id, label);
-        } else {
+        } else if !label.is_empty() {
             self.notify(true, format!("{label}: not connected to the game"));
         }
     }
@@ -262,6 +304,7 @@ impl App {
             }
             self.close_menu();
         }
+        self.toast(NoticeKind::Off, "Every module is off");
         self.add_log(false, "Panic key: every module is off");
     }
 
@@ -515,7 +558,10 @@ impl App {
                     self.add_log(false, "Join room: request sent");
                 } else if ok && label == REPORT {
                     self.notify(false, "Report sent");
-                } else if ok && label.is_empty() {
+                } else if label.is_empty() {
+                    if !ok {
+                        self.add_log(true, message.unwrap_or_else(|| "A command failed".into()));
+                    }
                 } else if ok {
                     self.add_log(false, format!("{label}: done"));
                 } else {
@@ -523,6 +569,11 @@ impl App {
                 }
             }
             Message::Log { level, message } if level == "notice" => self.notify(false, message),
+            Message::Log { level, message } if level == "outside" => self.notify_here(false, message),
+            Message::Log { level, message } if level == "warning" => {
+                self.toast(NoticeKind::Warning, &message);
+                self.notify_here(false, message);
+            }
             Message::Log { level, message } => self.add_log(level == "error", message),
             Message::Bye => self.notify(false, "Unloaded. The game's own settings are back."),
         }
@@ -613,6 +664,32 @@ impl App {
     }
 }
 
+/// What to send to get from one set of settings to another.
+fn changes(before: &Preset, after: &Preset) -> Vec<Command> {
+    let mut commands = Vec::new();
+    if before.fps_cap != after.fps_cap {
+        commands.push(Command::SetFpsCap { value: after.fps_cap });
+    }
+    if before.render_scale != after.render_scale {
+        commands.push(Command::SetRenderScale { value: after.render_scale });
+    }
+    if before.quality != after.quality {
+        commands.push(Command::SetQuality { value: after.quality });
+    }
+    if before.time != after.time {
+        commands.push(Command::SetTime { value: after.time });
+    }
+    if before.weather != after.weather {
+        commands.push(Command::SetWeather { value: after.weather });
+    }
+    // Off first, so two modules never fight over a button.
+    let off = before.modules.keys().filter(|id| !after.modules.contains_key(*id));
+    commands.extend(off.map(|id| Command::SetModule { module: id.clone(), value: None }));
+    let on = after.modules.iter().filter(|(id, value)| before.modules.get(*id) != Some(value));
+    commands.extend(on.map(|(id, value)| Command::SetModule { module: id.clone(), value: Some(*value) }));
+    commands
+}
+
 const HIDDEN: &str = "\u{2022}\u{2022}\u{2022}\u{2022}";
 
 /// Replaces `word` where it is not part of a longer one.
@@ -665,6 +742,53 @@ mod tests {
         assert_eq!(app.shown(text), format!("Player 2 and Player 1 are in {HIDDEN}, not {HIDDEN}"));
         app.panic();
         assert!(app.settings.modules.is_empty());
+    }
+
+    #[test]
+    fn notifications_hide_names() {
+        let mut app = App::new(&egui::Context::default(), false);
+        app.settings_path = None;
+        app.settings = Settings { streamer: true, notice_corner: 2, ..Default::default() };
+        app.names = vec!["BOB".into()];
+        app.codes = vec!["ROOM9".into()];
+        assert!(app.toast_command(NoticeKind::Info, "x").is_none(), "nobody to show it to");
+        app.connected = true;
+        let Some(Command::Notify { text, corner: 2, .. }) = app.toast_command(NoticeKind::Info, "BOB joined ROOM9") else {
+            panic!("no notification")
+        };
+        assert_eq!(text, "Player 1 joined ****");
+        app.settings.notices = false;
+        assert!(app.toast_command(NoticeKind::Info, "x").is_none());
+        // Without a pipe every send fails, which must not notify about itself for ever.
+        app.settings.notices = true;
+        app.notify(true, "BOB left");
+        assert_eq!(app.log.len(), 1);
+    }
+
+    #[test]
+    fn presets_send_only_what_changes() {
+        let mut app = App::new(&egui::Context::default(), false);
+        app.settings_path = None;
+        app.settings = Settings::default();
+        app.settings.modules = [("fly".into(), 10.0), ("gravity".into(), 50.0)].into();
+        app.settings.time = Some(3);
+        app.save_preset(1);
+        let saved = app.settings.preset();
+        app.settings.modules = [("gravity".into(), 50.0), ("dash".into(), 12.0)].into();
+        app.settings.time = None;
+        app.use_preset(0);
+        assert_ne!(app.settings.preset(), saved, "an empty slot does nothing");
+        let sent = changes(&app.settings.preset(), &saved);
+        assert_eq!(
+            sent,
+            [
+                Command::SetTime { value: Some(3) },
+                Command::SetModule { module: "dash".into(), value: None },
+                Command::SetModule { module: "fly".into(), value: Some(10.0) },
+            ]
+        );
+        app.use_preset(1);
+        assert_eq!(app.settings.preset(), saved);
     }
 
     #[test]

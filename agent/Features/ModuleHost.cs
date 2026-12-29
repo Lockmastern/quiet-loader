@@ -11,11 +11,13 @@ namespace QuietAgent.Features
     {
         public override string Id => "modules";
         readonly Module[] modules;
+        readonly Action<string, string> tell;
 
-        public ModuleHost(Action<string> say, params Module[] modules)
+        public ModuleHost(Action<string, string> tell, params Module[] modules)
         {
             this.modules = modules;
-            foreach (var module in modules) module.Say = say;
+            foreach (var module in modules) module.Tell = tell;
+            this.tell = tell;
         }
 
         public override void Probe()
@@ -27,7 +29,7 @@ namespace QuietAgent.Features
         /// Players in a normal public room did not agree to play with mods, so restricted modules
         /// work only alone, in private rooms and in rooms made for mods.
         /// </summary>
-        static bool RestrictedAllowed()
+        internal static bool RestrictedAllowed()
         {
             var network = NetworkSystem.Instance;
             return network == null || !network.InRoom || network.SessionIsPrivate
@@ -48,7 +50,15 @@ namespace QuietAgent.Features
             if (value.HasValue && !module.Paused) Guard(module, () => module.Apply(value.Value));
             else if (wasRunning) Guard(module, module.Undo);
             if (module.Unavailable != null) throw new UserError(module.Unavailable);
+            if (value.HasValue && !wasRunning && !module.Paused) TellAboutButtons(module);
             return true;
+        }
+
+        void TellAboutButtons(Module changed)
+        {
+            foreach (var taker in modules.Where(m => m.Value.HasValue && !m.Paused))
+                foreach (var other in modules.Where(m => m.Value.HasValue && taker.Replaces.Contains(m.Id)))
+                    if (taker == changed || other == changed) tell("warning", $"{taker.Name} uses the same button, so {other.Name} waits");
         }
 
         void Run(Action<Module, float> action)
@@ -60,12 +70,20 @@ namespace QuietAgent.Features
         public override void EveryFrame()
         {
             bool allowed = RestrictedAllowed();
+            int changed = 0;
             foreach (var module in modules)
             {
                 bool pause = module.Restricted && !allowed;
                 if (pause == module.Paused) continue;
                 module.Paused = pause;
-                if (pause && module.Value.HasValue) Guard(module, module.Undo);
+                if (!module.Value.HasValue) continue;
+                changed++;
+                if (pause) Guard(module, module.Undo);
+            }
+            if (changed > 0)
+            {
+                string many = changed == 1 ? "1 module" : changed + " modules";
+                tell(allowed ? "notice" : "warning", allowed ? many + " back on" : many + " paused: this is a normal public room");
             }
             Run((module, value) => module.EveryFrame(value));
             Hud.EveryFrame();

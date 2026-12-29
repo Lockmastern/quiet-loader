@@ -4,7 +4,7 @@ use super::visuals::{optional_slider, pick};
 use super::widgets::{divider, empty, footnote, list, row, toggle, warning};
 use crate::app::App;
 use egui::Ui;
-use protocol::{Category, Command, Module};
+use protocol::{Category, Command, Module, NoticeKind};
 
 const PERFORMANCE: &str = "Performance";
 const RESTRICTED: &str =
@@ -53,6 +53,10 @@ fn lines(app: &mut App, ui: &mut Ui, modules: &[Module]) {
         }
         let saved = app.settings.modules.get(&module.id).copied();
         let Some((value, finished)) = line(ui, module, saved) else { continue };
+        if value.is_some() != saved.is_some() {
+            let (kind, state) = if value.is_some() { (NoticeKind::On, "on") } else { (NoticeKind::Off, "off") };
+            app.toast(kind, &format!("{}: {state}", module.name));
+        }
         match value {
             Some(value) => app.settings.modules.insert(module.id.clone(), value),
             None => app.settings.modules.remove(&module.id),

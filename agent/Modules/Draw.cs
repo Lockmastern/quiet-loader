@@ -32,6 +32,27 @@ namespace QuietAgent.Modules
             return disc;
         }
 
+        static Texture2D arrow;
+
+        /// <summary>An arrow head that points up.</summary>
+        public static Texture2D Arrow()
+        {
+            if (arrow != null) return arrow;
+            const int size = 64;
+            var pixels = new Color32[size * size];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float x = Mathf.Abs(i % size + 0.5f - size / 2), y = i / size + 0.5f;
+                // Cut out at the bottom.
+                float inside = Mathf.Min((size - 2 - y) * 0.5f - x, y - 2 - (size / 2 - x) * 0.4f);
+                pixels[i] = new Color(1, 1, 1, Mathf.Clamp01(inside));
+            }
+            arrow = new Texture2D(size, size, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+            arrow.SetPixels32(pixels);
+            arrow.Apply();
+            return arrow;
+        }
+
         /// <summary>Text that shows through walls.</summary>
         public static void OnTop(TextMeshPro text)
         {
@@ -140,7 +161,10 @@ namespace QuietAgent.Modules
                     Object.DontDestroyOnLoad(host);
                     texts[rig] = text = host.AddComponent<TextMeshPro>();
                     if (rig.playerText1 != null) text.font = rig.playerText1.font;
-                    text.alignment = TextAlignmentOptions.Center;
+                    text.richText = false;
+                    // More lines grow upward, away from the player.
+                    text.alignment = TextAlignmentOptions.Bottom;
+                    text.rectTransform.pivot = new Vector2(0.5f, 0);
                     text.fontSize = 1.2f;
                     if (throughWalls) OnTop(text);
                 }

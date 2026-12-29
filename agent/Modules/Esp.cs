@@ -12,7 +12,18 @@ namespace QuietAgent.Modules
         /// <summary>Seeing players through walls is an advantage, whichever tab it is in.</summary>
         public override bool Restricted => true;
 
-        protected static Color ColorOf(VRRig rig) => rig.setMatIndex > 0 ? Draw.Tagged : Draw.Untagged;
+        protected enum Scheme { Tagged, Own, Distance }
+        /// <summary>Set by <see cref="EspColors"/>.</summary>
+        protected static Scheme Colors;
+
+        protected static Color ColorOf(VRRig rig)
+        {
+            if (Colors == Scheme.Own) return new Color(rig.playerColor.r, rig.playerColor.g, rig.playerColor.b);
+            if (Colors == Scheme.Tagged || GTPlayer.Instance == null) return rig.setMatIndex > 0 ? Draw.Tagged : Draw.Untagged;
+            // From red, right here, to blue, 40 meters away.
+            float share = Vector3.Distance(GTPlayer.Instance.headCollider.transform.position, rig.transform.position) / 40;
+            return Color.HSVToRGB(Mathf.Clamp01(share) * 0.62f, 0.9f, 1);
+        }
     }
 
     public sealed class Esp : EspModule
@@ -35,11 +46,11 @@ namespace QuietAgent.Modules
         readonly Dictionary<VRRig, Cham> chams = new Dictionary<VRRig, Cham>();
         readonly HashSet<VRRig> seen = new HashSet<VRRig>();
         readonly Dictionary<Mesh, Mesh> plain = new Dictionary<Mesh, Mesh>();
-        Material tagged, untagged;
 
         sealed class Cham
         {
             public SkinnedMeshRenderer Body, Copy;
+            public Material Material;
         }
 
         public override void EveryFrame(float value)
@@ -129,13 +140,10 @@ namespace QuietAgent.Modules
                 copy.bones = body.bones;
                 copy.rootBone = body.rootBone;
                 copy.localBounds = body.localBounds;
-                chams[rig] = cham = new Cham { Body = body, Copy = copy };
+                chams[rig] = cham = new Cham { Body = body, Copy = copy, Material = Draw.Material(Color.white) };
+                copy.sharedMaterials = Enumerable.Repeat(cham.Material, copy.sharedMesh.subMeshCount).ToArray();
             }
-            if (tagged == null) tagged = Draw.Material(Draw.Tagged);
-            if (untagged == null) untagged = Draw.Material(Draw.Untagged);
-            var material = rig.setMatIndex > 0 ? tagged : untagged;
-            if (cham.Copy.sharedMaterial != material)
-                cham.Copy.sharedMaterials = Enumerable.Repeat(material, cham.Copy.sharedMesh.subMeshCount).ToArray();
+            cham.Material.color = ColorOf(rig);
         }
 
         /// <summary>The body has colors of its own that would tint the result, so use a copy without them.</summary>
@@ -150,6 +158,7 @@ namespace QuietAgent.Modules
         void Remove(VRRig rig)
         {
             if (chams[rig].Copy != null) Object.Destroy(chams[rig].Copy.gameObject);
+            Object.Destroy(chams[rig].Material);
             chams.Remove(rig);
         }
 
@@ -162,9 +171,6 @@ namespace QuietAgent.Modules
             foreach (var mesh in plain.Values)
                 if (mesh != null) Object.Destroy(mesh);
             plain.Clear();
-            if (tagged != null) Object.Destroy(tagged);
-            if (untagged != null) Object.Destroy(untagged);
-            tagged = untagged = null;
         }
     }
 

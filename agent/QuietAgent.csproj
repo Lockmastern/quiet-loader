@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>QuietAgent</AssemblyName>
     <RootNamespace>QuietAgent</RootNamespace>
-    <Version>0.1.9</Version>
+    <Version>0.2.0</Version>
     <LangVersion>latest</LangVersion>
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
@@ -13,6 +13,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Compiled against the installed game; Private=false keeps game files out of the output. -->
-    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Newtonsoft.Json.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.PhysicsModule.dll;$(Managed)\UnityEngine.ParticleSystemModule.dll;$(Managed)\UnityEngine.UI.dll;$(Managed)\Unity.InputSystem.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\UnityEngine.VRModule.dll;$(Managed)\UnityEngine.XRModule.dll;$(Managed)\Unity.RenderPipelines.Core.Runtime.dll;$(Managed)\Unity.RenderPipelines.Universal.Runtime.dll;$(Managed)\PhotonUnityNetworking.dll;$(Managed)\PhotonRealtime.dll;$(Managed)\Photon3Unity3D.dll;$(Managed)\PhotonVoice.dll;$(Managed)\PhotonVoice.API.dll;$(Managed)\PhotonVoice.PUN.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Newtonsoft.Json.dll;$(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.PhysicsModule.dll;$(Managed)\UnityEngine.ParticleSystemModule.dll;$(Managed)\UnityEngine.UI.dll;$(Managed)\Unity.InputSystem.dll;$(Managed)\Unity.TextMeshPro.dll;$(Managed)\UnityEngine.VRModule.dll;$(Managed)\UnityEngine.XRModule.dll;$(Managed)\Unity.RenderPipelines.Core.Runtime.dll;$(Managed)\Unity.RenderPipelines.Universal.Runtime.dll;$(Managed)\PhotonUnityNetworking.dll;$(Managed)\PhotonRealtime.dll;$(Managed)\Photon3Unity3D.dll;$(Managed)\PhotonVoice.dll;$(Managed)\PhotonVoice.API.dll;$(Managed)\PhotonVoice.PUN.dll;$(Managed)\SteamVR.dll;$(Managed)\SteamVR_Actions.dll" Private="false" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -54,6 +55,41 @@ namespace QuietAgent.Modules
         public override void Apply(float value) =>
             Loudness.SetBackground(Application.isFocused || XRSettings.isDeviceActive ? 1 : 0);
         public override void Undo() => Loudness.SetBackground(1);
+    }
+
+    public sealed class HandTaps : Module
+    {
+        static readonly FieldInfo Normal = typeof(GorillaTagger).GetField("cacheHandTapVolume", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public override string Id => "hand_taps";
+        public override string Name => "Quieter hand taps";
+        public override string About => "Your own hands on the ground. Others hear them as before";
+        public override Category Category => Category.Room;
+        public override string Group => "Hearing";
+        public override float Max => 100;
+        public override float Step => 5;
+        public override float Default => 30;
+        public override string Suffix => "%";
+        float? original;
+
+        public override void Probe()
+        {
+            if (Normal == null) throw new System.MissingFieldException("GorillaTagger", "cacheHandTapVolume");
+        }
+
+        public override void Apply(float value)
+        {
+            var tagger = GorillaTagger.Instance;
+            if (tagger == null) return;
+            original ??= tagger.DefaultHandTapVolume;
+            Normal.SetValue(tagger, original.Value * value / 100);
+        }
+
+        public override void Undo()
+        {
+            if (original.HasValue && GorillaTagger.Instance != null) Normal.SetValue(GorillaTagger.Instance, original.Value);
+            original = null;
+        }
     }
 
     public sealed class MusicVolume : Module

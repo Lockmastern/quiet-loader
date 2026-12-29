@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GorillaLocomotion;
 using GorillaTag.Rendering;
 using UnityEngine;
 
@@ -120,11 +121,44 @@ namespace QuietAgent.Modules
             if (camera == null) return;
             labels.Begin();
             foreach (var rig in Draw.OtherPlayers())
-                labels.Add(rig, rig.Creator?.SanitizedNickName ?? "", 0.65f, rig.setMatIndex > 0 ? Draw.Tagged : Color.white, camera.transform);
+                labels.Add(rig, (rig.Creator?.SanitizedNickName ?? "") + NameDetails.Of(rig), 0.65f, rig.setMatIndex > 0 ? Draw.Tagged : Color.white, camera.transform);
             labels.End();
         }
 
         public override void Undo() => labels.Clear();
+    }
+
+    public sealed class NameDetails : Module
+    {
+        public override string Id => "name_details";
+        public override string Name => "Name details";
+        public override string About => "Adds distance, platform and color code to Names above players";
+        public override Category Category => Category.Visual;
+        public override string Group => "Players";
+        static readonly Dictionary<VRRig, string> texts = new Dictionary<VRRig, string>();
+
+        public static string Of(VRRig rig) => texts.TryGetValue(rig, out var text) ? text : "";
+
+        public override void Apply(float value)
+        {
+            texts.Clear();
+            var (player, network) = (GTPlayer.Instance, NetworkSystem.Instance);
+            if (player == null || network == null) return;
+            // Like the distance on ESP.
+            bool distance = Features.ModuleHost.RestrictedAllowed();
+            foreach (var rig in Draw.OtherPlayers())
+            {
+                // The three numbers from the color screen on the in-game computer.
+                int Digit(float part) => Mathf.RoundToInt(part * 9);
+                var parts = new List<string> { $"{Digit(rig.playerColor.r)} {Digit(rig.playerColor.g)} {Digit(rig.playerColor.b)}" };
+                string platform = rig.Creator == null ? null : network.GetPlayerPlatform(rig.Creator);
+                if (!string.IsNullOrEmpty(platform)) parts.Insert(0, platform == "PC" ? "Meta PC" : platform);
+                if (distance) parts.Insert(0, $"{Vector3.Distance(player.headCollider.transform.position, rig.transform.position):0} m");
+                texts[rig] = "\n" + string.Join("  ", parts);
+            }
+        }
+
+        public override void Undo() => texts.Clear();
     }
 
     /// <summary>Leaves out other players' items. They still wear them for everyone else.</summary>

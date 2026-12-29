@@ -99,7 +99,7 @@ namespace QuietAgent.Modules
         {
             var player = GTPlayer.Instance;
             if (player == null) return;
-            bool now = Controls.Held(Button.Grapple);
+            bool now = !WebSwing.On && Controls.Held(Button.Grapple);
             var view = Draw.View();
             var aim = Controls.VR || view == null ? Finger.Aim(player) : new Ray(view.transform.position, view.transform.forward);
             if (now && !held && Physics.Raycast(aim, out var hit, 100, player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore))
@@ -151,7 +151,7 @@ namespace QuietAgent.Modules
             if (player == null) return;
             if (Controls.VR)
             {
-                if (Controls.Held(Button.Save))
+                if (!WebSwing.On && Controls.Held(Button.Save))
                 {
                     since ??= Time.unscaledTime;
                     if (!done && Time.unscaledTime - since > HoldTime) { done = true; Save(player); }

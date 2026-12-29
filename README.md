@@ -25,6 +25,13 @@ open, but it can be minimized. Only you can see the menu.
 
 The X closes only the menu in the game. While it is open, buttons do not trigger modules. You can turn it off on the Misc tab.
 
+### Notifications
+
+Small cards in a corner of your view show joins, tags, modules that turn on, off or pause, and errors, without opening
+the menu. Only you see them. The Misc tab sets the corner, the time, a soft sound, and turns them off.
+
+### The window
+
 It does not need BepInEx or any other mod loader, and it also works next to them.
 
 The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory, and a few MB more while the in-game menu is open. It plays a
@@ -37,12 +44,12 @@ sound when it starts and when you switch tabs, using the first one it finds:
 | Tab | What it does |
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
-| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players |
-| Movement | Speed boost, gravity, slow fall, fly, go through walls while flying, swim in air, jetpack, dash, grappling hook, checkpoint, platforms, wall walk, surface grip, long arms, disable tag freeze |
-| Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, crosshair, readout (FPS, ping, speed, clock), hand trails |
-| Advantage | Tag reach, show tag reach, tagger alarm, nearest player line, players left |
+| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps |
+| Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms, disable tag freeze |
+| Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
+| Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer |
 | Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
-| Misc | In-game menu, always on top, controller vibration, music volume, break reminder, controller battery warning |
+| Misc | In-game menu, always on top, start minimized, notifications, three presets for every switch and slider, controller vibration, music volume, break reminder, lag warning, controller battery warning |
 | Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
@@ -53,7 +60,7 @@ same, then deletes `startup.wav` and `tab.wav` in the `sounds` folder and the ex
 Quiet Loader's own files. Records kept by Windows or the game stay.
 
 **Panic key** (F8) switches every module off and minimizes the window. **Streamer mode** hides player names and room
-codes in the window and in the in-game menu. Both only change what is on your own screen.
+codes in the window, the in-game menu and notifications. Both only change what is on your own screen.
 
 ### Buttons
 
@@ -63,15 +70,24 @@ codes in the window and in the in-game menu. Both only change what is on your ow
 | Jetpack | Hold X | Hold Space |
 | Dash | B | F |
 | Grappling hook | Hold right trigger | Hold right mouse button |
+| Web swing | Hold a trigger, either hand | Hold right mouse button |
+| Pull mod | Hold right grip while you push off | |
+| Glide | Spread your arms while falling | Hold Shift |
+| Air control | Left stick | WASD |
+| Air brake | Press left stick | Hold B |
+| Rewind | Press right stick | Hold V |
 | Wall walk | Hold left grip | Hold G |
 | Platforms | Hold either grip | |
 | Checkpoint | Hold left trigger to save, tap to return | R saves, T returns |
+
+Web swing takes the triggers from the grappling hook and the checkpoint. Pull mod takes the right grip from platforms.
 
 ## Limits
 
 - **Account risk:** mods can be against the game's rules. Quiet Loader does not hide from or
   interfere with the game's reporting.
-- **Movement, Advantage, ESP, distance and lines to players** work while you are alone, in private rooms and in modded rooms. In normal
+- **Speed** is visible to others, and the game checks for unusual speed. A high speed limit is a risk to your account.
+- **Movement, Advantage and everything under ESP** work while you are alone, in private rooms and in modded rooms. In normal
   public rooms they pause, because the other players did not agree to play with mods.
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot
