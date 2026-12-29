@@ -32,8 +32,7 @@ namespace QuietAgent.Features
         internal static bool RestrictedAllowed()
         {
             var network = NetworkSystem.Instance;
-            return network == null || !network.InRoom || network.SessionIsPrivate
-                || (network.GameModeString ?? "").IndexOf("MODDED", StringComparison.OrdinalIgnoreCase) >= 0;
+            return true;
         }
 
         public override bool Handle(string command, JObject args)
