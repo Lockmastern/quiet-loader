@@ -23,6 +23,10 @@ pub const DARK: Color32 = Color32::from_rgb(10, 10, 10);
 /// Text fields and lists.
 pub const WELL: Color32 = Color32::WHITE;
 pub const FIELD: Color32 = WELL;
+/// The volume a player is set to, and how loud they are right now.
+pub const VOLUME: Color32 = Color32::from_rgb(150, 190, 235);
+pub const VOLUME_OFF: Color32 = Color32::from_rgb(210, 210, 210);
+pub const VOICE: Color32 = NAVY;
 pub const HAIRLINE: Color32 = Color32::from_rgb(178, 178, 178);
 
 pub const NOTICE: Color32 = Color32::from_rgb(255, 255, 225);

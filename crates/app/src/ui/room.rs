@@ -1,10 +1,13 @@
 //! Joining and leaving at the top, then the leaderboard.
-use super::{modules, section};
+use super::{modules, player, section};
 use super::theme::*;
-use super::widgets::{button, button_edge, caption, card, chip, field_edge, list, divider, empty, footnote, mute_button, primary_button, row, stats, track, warning};
+use super::widgets::{button, button_edge, caption, card, chip, field_edge, list, divider, empty, footnote, primary_button, row, stats, warning};
 use crate::app::{App, REPORT};
 use egui::{self, text::LayoutJob, vec2, Align, Button, FontId, Label, Layout, Margin, RichText, TextEdit, TextFormat, Ui};
 use protocol::{normalize_room_code, Category, Command, Player, ReportReason};
+
+/// The Report button and the gap beside it.
+const REPORT_WIDTH: f32 = 70.0;
 
 const REASONS: [(ReportReason, &str); 3] = [
     (ReportReason::HateSpeech, "Hate speech"),
@@ -99,7 +102,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
     stats(ui, &figures);
     ui.add_space(4.0);
 
-    for (feature, name) in [("comfort", "Mute and volume are"), ("report", "Reporting is")] {
+    for (feature, name) in [("comfort", "Mute and volume are"), ("voices", "Voice level, color and platform are"), ("report", "Reporting is")] {
         if let Some(reason) = app.unavailable(feature) {
             warning(ui, format!("{name} not available with this game version: {reason}"));
         }
@@ -112,10 +115,11 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
             if i > 0 {
                 divider(ui);
             }
-            action = ui.push_id(player.actor, |ui| player_row(ui, player, can_mute, can_report)).inner.or(action.take());
+            let level = app.voices.get(&player.actor).copied().unwrap_or(0.0);
+            action = ui.push_id(player.actor, |ui| player_row(ui, player, level, can_mute, can_report)).inner.or(action.take());
         }
     });
-    footnote(ui, "Mute and volume change only what you hear, until you leave the room. Reports go to the game's moderators and cannot be taken back.");
+    footnote(ui, "The dark bar is how loud someone is. Click the speaker to mute, drag the bar to set the volume. Both change only what you hear, until you leave the room. Reports go to the game's moderators and cannot be taken back.");
 
     let Some((label, command)) = action else { return };
     // Show the change at once instead of waiting for the next report from the game.
@@ -131,7 +135,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
 }
 
 /// One player. Returns what the user asked for. Your own row has no controls.
-fn player_row(ui: &mut Ui, player: &Player, can_mute: bool, can_report: bool) -> Option<(&'static str, Command)> {
+fn player_row(ui: &mut Ui, player: &Player, level: f32, can_mute: bool, can_report: bool) -> Option<(&'static str, Command)> {
     let actor = player.actor;
     let mut action = None;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
@@ -144,26 +148,15 @@ fn player_row(ui: &mut Ui, player: &Player, can_mute: bool, can_report: bool) ->
                     action = Some((REPORT, Command::ReportPlayer { actor, reason }));
                 }
             });
-            ui.add_enabled_ui(can_mute, |ui| {
-                if mute_button(ui, player.muted, &player.name).clicked() {
-                    action = Some(("Mute", Command::SetMute { actor, value: !player.muted }));
-                }
-                match player.volume {
-                    Some(volume) => {
-                        let mut percent = volume * 100.0;
-                        let bar = track(ui, &mut percent, 0.0..=100.0, 1.0, 90.0);
-                        if bar.changed() {
-                            action = Some(("Volume", Command::SetVolume { actor, value: percent / 100.0 }));
-                        }
-                        bar.on_hover_text(format!("Volume {percent:.0}%"));
-                    }
-                    None => {
-                        ui.label(RichText::new("No voice").color(TEXT_DIM));
-                    }
-                }
-            });
+        } else {
+            // Lines your own bar up with the others.
+            ui.add_space(REPORT_WIDTH);
         }
+        let voice = ui.scope(|ui| player::voice(ui, player, level, can_mute)).inner;
+        action = action.take().or(voice);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            player::monke(ui, player.color);
+            player::platform(ui, player.platform, player.platform_guess);
             let labels = [(player.host, "Master", 72.0), (player.local, "You", 50.0)];
             let reserved: f32 = labels.iter().filter(|(on, ..)| *on).map(|(.., width)| width).sum();
             let mut name = LayoutJob::default();
@@ -224,14 +217,20 @@ mod tests {
     #[test]
     fn only_other_players_have_controls() {
         let mut player = Player { actor: 4, name: "A".into(), volume: Some(0.5), ..Default::default() };
-        let actions = click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, true, true));
+        let actions = click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, 0.5, true, true));
         assert!(actions.contains(&("Mute", Command::SetMute { actor: 4, value: true })));
         assert!(actions.iter().any(|(label, _)| *label == "Volume"));
         // A single click must never send a report.
         assert!(!actions.iter().any(|(label, _)| *label == REPORT));
-        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, false, false)).is_empty());
+        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, 0.5, false, false)).is_empty());
+        player.mic = Some(false);
+        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, 0.5, true, true)).is_empty());
+        player.muted = true; // Can still be undone.
+        let actions = click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, 0.5, true, true));
+        assert!(actions.iter().all(|a| *a == ("Mute", Command::SetMute { actor: 4, value: false })) && !actions.is_empty());
+        player.mic = Some(true);
         player.local = true;
-        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, true, true)).is_empty());
+        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, 0.5, true, true)).is_empty());
     }
 
     #[test]
@@ -253,7 +252,7 @@ mod tests {
             let click = |at| {
                 let events =
                     [vec![], vec![Event::PointerMoved(at)], vec![press(at, true)], vec![press(at, false)], vec![]];
-                events.map(|e| frame(&ctx, e, |ui| player_row(ui, &player, true, true))).into_iter().flatten()
+                events.map(|e| frame(&ctx, e, |ui| player_row(ui, &player, 0.5, true, true))).into_iter().flatten()
             };
             assert_eq!(click(pos2(580.0, ROW_HEIGHT / 2.0)).count(), 0);
             let sent: Vec<_> = click(pos2(540.0, y as f32)).collect();

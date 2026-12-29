@@ -11,6 +11,7 @@ mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
 mod parts;
+mod player;
 mod room;
 mod stealth;
 #[cfg_attr(feature = "lite", path = "lite/theme.rs")]

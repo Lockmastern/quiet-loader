@@ -29,8 +29,9 @@ namespace QuietAgent
                 new NoFog(), new NoParticles(), new BlackAndWhite(), new Esp(), new Tracers(), new NameTags(),
                 new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(), new Vibration(),
                 new MuteEveryone(comfort), new JoinNotices());
+            var voices = new Voices(message => { if (pipes.Connected) Send(message); });
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Reporting(), modules };
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, voices, new Reporting(), modules };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }

@@ -2,8 +2,7 @@
 pub use super::parts::*;
 use super::theme::*;
 use egui::{
-    text::LayoutJob, vec2, Align, Button, Color32, DragValue, FontId, Label, Layout, Response, RichText, Role, Sense,
-    TextFormat, Ui, WidgetInfo,
+    text::LayoutJob, vec2, Align, Button, Color32, DragValue, FontId, Label, Layout, Response, RichText, Sense, TextFormat, Ui,
 };
 use std::ops::RangeInclusive;
 
@@ -18,6 +17,7 @@ pub mod icons {
     pub const HIDDEN: &str = "\u{ED1A}";
     pub const PEOPLE: &str = "\u{E716}";
     pub const SPEAKER: &str = "\u{E767}";
+    pub const MICROPHONE: &str = "\u{E720}";
     pub const MUTED: &str = "\u{E74F}";
     pub const DOCUMENT: &str = "\u{E8A5}";
     pub const GAME: &str = "\u{E7FC}";
@@ -81,17 +81,6 @@ pub fn button(ui: &mut Ui, enabled: bool, text: &str) -> Response {
     let response = ui.add_enabled(enabled, Button::new(text));
     button_edge(ui, &response);
     response
-}
-
-/// A button that silences one player.
-pub fn mute_button(ui: &mut Ui, muted: bool, name: &str) -> Response {
-    let (symbol, color) = if muted { (icons::MUTED, ERROR) } else { (icons::SPEAKER, TEXT) };
-    let text = RichText::new(symbol).font(icon_font(15.0)).color(color);
-    let response = ui.add(Button::new(text).min_size(vec2(36.0, ui.spacing().interact_size.y - 2.0)));
-    button_edge(ui, &response);
-    let enabled = ui.is_enabled();
-    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, muted, format!("Mute {name}")));
-    response.on_hover_text(if muted { "Unmute" } else { "Mute" })
 }
 
 /// Figures side by side in one card. Each has a title and a value, and the values shrink together to fit.

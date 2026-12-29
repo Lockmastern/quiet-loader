@@ -19,6 +19,7 @@ namespace QuietAgent.Features
             public bool OriginalMute;
             // Muted by MuteEveryone and not touched by the user since.
             public bool Automatic;
+            // A share of the original volume.
             public float? Volume;
             public AudioSource Source;
             public float OriginalVolume;
@@ -29,7 +30,7 @@ namespace QuietAgent.Features
 
         public override void Probe() => Method(typeof(RigContainer), "SetMuted", typeof(RigContainer.MuteReason), typeof(bool));
 
-        static RigContainer Find(int actor)
+        internal static RigContainer Find(int actor)
         {
             var cache = VRRigCache.Instance;
             if (cache == null) return null;
@@ -105,7 +106,8 @@ namespace QuietAgent.Features
                 change.Source = source;
                 change.OriginalVolume = source.volume;
             }
-            if (!Mathf.Approximately(source.volume, change.Volume.Value)) source.volume = change.Volume.Value;
+            float volume = change.OriginalVolume * change.Volume.Value;
+            if (!Mathf.Approximately(source.volume, volume)) source.volume = volume;
         }
 
         public override void Tick()
@@ -145,9 +147,9 @@ namespace QuietAgent.Features
             {
                 var rig = (bool)player["local"] ? null : Find((int)player["actor"]);
                 if (rig == null) continue;
-                var source = VoiceOf(rig);
+                changes.TryGetValue(rig.Creator.ActorNumber, out var change);
                 player["muted"] = rig.IsMuted;
-                player["volume"] = source != null ? source.volume : (float?)null;
+                player["volume"] = VoiceOf(rig) != null ? change?.Volume ?? 1f : (float?)null;
             }
         }
 

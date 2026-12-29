@@ -22,6 +22,20 @@ pub enum Weather {
     Rain,
 }
 
+/// Where a player runs the game.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Platform {
+    Quest,
+    /// SteamVR.
+    Steam,
+    /// The Meta store on a computer.
+    MetaPc,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
 /// The reasons on the game's own board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,7 +96,13 @@ pub struct Player {
     pub local: bool,
     pub host: bool,
     pub muted: bool,
-    /// `None` when the player has no voice stream to adjust.
+    /// `None` if the game did not say.
+    pub mic: Option<bool>,
+    pub color: Option<[u8; 3]>,
+    pub platform: Platform,
+    /// Worked out from the player's items, not reported by the game.
+    pub platform_guess: bool,
+    /// A share of the normal volume. `None` when the player has no voice stream to adjust.
     pub volume: Option<f32>,
     /// Reasons already sent for this player in this room.
     pub reported: Vec<ReportReason>,
@@ -158,6 +178,8 @@ pub struct State {
 pub enum Message {
     Hello(Hello),
     State(State),
+    /// How loud each player is, from 0 to 1. Silent players are left out.
+    Voices { levels: Vec<(i32, f32)> },
     Result { id: u64, ok: bool, #[serde(default)] message: Option<String> },
     Log { level: String, message: String },
     Bye,
@@ -201,6 +223,17 @@ mod tests {
     fn partial_state_is_accepted() {
         let m: Message = serde_json::from_str(r#"{"type":"state","fps":72.5,"ping":null}"#).unwrap();
         assert!(matches!(m, Message::State(s) if s.fps == 72.5 && s.players.is_empty()));
+    }
+
+    #[test]
+    fn voices_and_player_details() {
+        let m: Message = serde_json::from_str(r#"{"type":"voices","levels":[[4,0.25],[7,1]]}"#).unwrap();
+        assert_eq!(m, Message::Voices { levels: vec![(4, 0.25), (7, 1.0)] });
+        let player = |text| serde_json::from_str::<Player>(text).unwrap();
+        let p = player(r#"{"actor":4,"mic":true,"color":[255,0,113],"platform":"meta_pc","platform_guess":true}"#);
+        assert_eq!((p.mic, p.color, p.platform), (Some(true), Some([255, 0, 113]), Platform::MetaPc));
+        assert_eq!(player(r#"{"platform":"from the future"}"#).platform, Platform::Unknown);
+        assert_eq!(player("{}").mic, None);
     }
 
     #[test]

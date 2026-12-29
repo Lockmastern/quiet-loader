@@ -74,6 +74,8 @@ pub struct App {
     pub scan: Result<Scan, String>,
     pub hello: Option<Hello>,
     pub state: State,
+    /// How loud each player is right now. Silent players are left out.
+    pub voices: HashMap<i32, f32>,
     pub log: VecDeque<LogLine>,
     pub notice: Option<(Instant, bool, String)>,
     pub room_input: String,
@@ -128,6 +130,7 @@ impl App {
             scan: Ok(Scan { mono: Vec::new(), denied: 0 }),
             hello: None,
             state: State::default(),
+            voices: HashMap::new(),
             log: VecDeque::new(),
             notice: None,
             room_input: String::new(),
@@ -339,6 +342,7 @@ impl App {
         self.hello = None;
         self.waiting_since = None;
         self.state = State::default();
+        self.voices.clear();
         self.pending.clear();
         self.joining = None;
     }
@@ -400,7 +404,13 @@ impl App {
                     self.tab = Tab::Dashboard;
                 }
             }
-            Message::State(state) => self.state = state,
+            Message::State(state) => {
+                self.state = state;
+                if !self.state.in_room {
+                    self.voices.clear();
+                }
+            }
+            Message::Voices { levels } => self.voices = levels.into_iter().collect(),
             Message::Result { id, ok, message } => {
                 let label = self.pending.remove(&id).unwrap_or_else(|| "Command".into());
                 if label == JOIN && !ok {

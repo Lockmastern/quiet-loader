@@ -27,6 +27,10 @@ pub const CARD: Color32 = Color32::from_rgba_premultiplied(24, 24, 28, 166);
 pub const CONTROL: Color32 = Color32::from_rgb(58, 58, 65);
 pub const CONTROL_HOVER: Color32 = Color32::from_rgb(72, 72, 80);
 pub const WELL: Color32 = Color32::from_rgb(24, 24, 28);
+/// The volume a player is set to, and how loud they are right now.
+pub const VOLUME: Color32 = Color32::from_rgb(120, 180, 250);
+pub const VOLUME_OFF: Color32 = Color32::from_rgb(72, 72, 80);
+pub const VOICE: Color32 = ACCENT_FILL;
 pub const HAIRLINE: Color32 = Color32::from_rgb(56, 56, 62);
 
 pub const NOTICE: Color32 = Color32::from_rgb(52, 52, 59);

@@ -29,7 +29,7 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 - Movement, Advantage and ESP modules pause in normal public rooms (`Module.Restricted`, `ModuleHost.RestrictedAllowed`), whichever tab they are in. Keep that.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).
-- The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, mute, volume, report and master client.
+- The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, report and master client. Each row (`ui/player.rs`) has a gorilla head in the player's color, a platform icon, the name, and one voice control: the speaker mutes, the light bar is the volume you set, and the dark bar is how loud they are. All icons are drawn in code; keep game and company artwork out of the repo.
 - The light version is the only one in use. Do not go back to the glass version and its 200 MB.
 - It must work without BepInEx. Never add a dependency on BepInEx or Harmony.
 
@@ -53,6 +53,10 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 
 The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so speed boost uses `siJumpMultiplier`. ESP, lines, names and disable tag freeze were tried on a stand-in, not on real players, and flying and platforms with simulated buttons, not in VR.
 
+## Voice and platform
+
+`agent/Features/Voices.cs` sends voice levels up to 12 times a second in their own message, because the state report runs only 4 times a second. The platform comes from the game's `platform` player property. It is not clear that other players always share it. If it is missing, it is guessed from login items (`S. FIRST LOGIN`, `FIRST LOGIN`), which is common knowledge among modders and not confirmed in the game's code. The app then says "Probably".
+
 ## Traps
 
 - The game takes about a minute to load. An agent injected before that answers only once it is done.
@@ -74,4 +78,4 @@ The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so
 
 ## Never tested
 
-The live leaderboard, mute, volume and report delivery with real players; VR; corner resizing by hand; injection into the Meta copy.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); VR; corner resizing by hand; injection into the Meta copy.

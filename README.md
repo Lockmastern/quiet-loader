@@ -23,7 +23,7 @@ sound when it starts and when you switch tabs, using the first one it finds:
 | Tab | What it does |
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
-| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and mute, volume and report per player. Also mute everyone, and join and leave messages |
+| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, and join and leave messages |
 | Movement | Speed boost, gravity, fly, go through walls while flying, platforms, disable tag freeze |
 | Visual | Time of day, weather, no fog, no particles, black and white, names above players, ESP (box, skeleton or chams), lines to players |
 | Advantage | Nothing yet |
