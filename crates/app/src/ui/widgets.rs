@@ -14,6 +14,7 @@ pub mod icons {
     pub const SUN: &str = "\u{E706}";
     pub const WALK: &str = "\u{E805}";
     pub const BOLT: &str = "\u{E945}";
+    pub const PUZZLE: &str = "\u{EA86}";
     pub const HIDDEN: &str = "\u{ED1A}";
     pub const PEOPLE: &str = "\u{E716}";
     pub const SPEAKER: &str = "\u{E767}";

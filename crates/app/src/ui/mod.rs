@@ -30,13 +30,14 @@ use widgets::{caption, card, icon, icons, primary_button, warning};
 pub use layout::show;
 pub use theme::apply as style;
 
-const TABS: [(Tab, &str, &str); 7] = [
+const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
-    (Tab::Movement, "Movement", icons::WALK),
-    (Tab::Visuals, "Visuals", icons::SUN),
     (Tab::Room, "Room", icons::PEOPLE),
+    (Tab::Movement, "Movement", icons::WALK),
+    (Tab::Visuals, "Visual", icons::SUN),
     (Tab::Advantage, "Advantage", icons::BOLT),
     (Tab::Stealth, "Stealth", icons::HIDDEN),
+    (Tab::Misc, "Misc", icons::PUZZLE),
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
 
@@ -86,6 +87,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         }
         Tab::Dashboard => dashboard::show(app, ui),
         Tab::Stealth => modules::page(app, ui, Category::Stealth),
+        Tab::Misc => modules::page(app, ui, Category::Misc),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),

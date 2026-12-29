@@ -29,6 +29,7 @@ pub enum Tab {
     Room,
     Advantage,
     Stealth,
+    Misc,
     Log,
 }
 

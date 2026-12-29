@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace QuietAgent.Modules
 {
     /// <summary>The tab of the app that lists a module. The names are part of the protocol.</summary>
-    public enum Category { General, Movement, Visual, Room, Advantage, Stealth }
+    public enum Category { General, Movement, Visual, Room, Advantage, Stealth, Misc }
 
     /// <summary>
     /// A switch, or a switch with a slider. The app lists every module in <c>Runner.Awake</c>, so a

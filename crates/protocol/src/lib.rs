@@ -97,6 +97,7 @@ pub enum Category {
     Room,
     Advantage,
     Stealth,
+    Misc,
     /// Also stands for categories this version does not know.
     #[default]
     #[serde(other)]
