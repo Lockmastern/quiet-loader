@@ -13,6 +13,19 @@ const EDGE: f32 = 5.0;
 /// How far a corner reaches along each edge.
 const CORNER: f32 = 18.0;
 
+fn in_game_id() -> Id {
+    Id::unique("in the game")
+}
+
+/// Marks a context that draws the menu for the game. It has no window to move or resize.
+pub fn draw_for_game(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(in_game_id(), true));
+}
+
+fn in_game(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp(in_game_id())).unwrap_or(false)
+}
+
 fn maximized(ui: &Ui) -> bool {
     ui.input(|i| i.viewport().maximized.unwrap_or(false))
 }
@@ -23,6 +36,9 @@ fn toggle_maximized(ui: &Ui) {
 
 /// Call before drawing anything else, so controls in the strip still get their clicks.
 pub fn drag_and_resize(ui: &mut Ui) {
+    if in_game(ui) {
+        return;
+    }
     let window = ui.ctx().content_rect();
     let strip = Rect::from_min_size(window.min, vec2(window.width(), DRAG_HEIGHT));
     let drag = ui.interact(strip, Id::unique("move window"), Sense::click_and_drag());
@@ -78,6 +94,13 @@ pub fn buttons(ui: &mut Ui) {
         Rect::from_min_size(pos2(left, area.top()), TITLE_BUTTON)
     };
 
+    if !in_game(ui) {
+        minimize_and_maximize(ui, slot);
+    }
+    close(ui, slot(1.0));
+}
+
+fn minimize_and_maximize(ui: &mut Ui, slot: impl Fn(f32) -> Rect) {
     let (minimize, icon, stroke) = button(ui, slot(3.0), "Minimize");
     ui.painter().line_segment([icon.left_center(), icon.right_center()], stroke);
     if minimize.clicked() {
@@ -90,8 +113,10 @@ pub fn buttons(ui: &mut Ui) {
     if maximize.clicked() {
         toggle_maximized(ui);
     }
+}
 
-    let (close, icon, stroke) = button(ui, slot(1.0), "Close");
+fn close(ui: &mut Ui, place: Rect) {
+    let (close, icon, stroke) = button(ui, place, "Close");
     ui.painter().line_segment([icon.left_top(), icon.right_bottom()], stroke);
     ui.painter().line_segment([icon.right_top(), icon.left_bottom()], stroke);
     if close.clicked() {

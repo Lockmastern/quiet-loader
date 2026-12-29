@@ -68,6 +68,7 @@ namespace QuietAgent.Features
                 if (pause && module.Value.HasValue) Guard(module, module.Undo);
             }
             Run((module, value) => module.EveryFrame(value));
+            Hud.EveryFrame();
         }
 
         public override void Tick() => Run((module, value) => module.Apply(value));
@@ -97,6 +98,7 @@ namespace QuietAgent.Features
                 module.Value = null;
                 Guard(module, module.Undo);
             }
+            Hud.Clear();
         }
     }
 }

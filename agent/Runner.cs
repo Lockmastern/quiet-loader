@@ -15,6 +15,7 @@ namespace QuietAgent
         const int Protocol = 1; // keep in step with crates/protocol
 
         Feature[] features;
+        Menu menu;
         Pipes pipes;
         int greeted;
         float nextTick;
@@ -25,13 +26,22 @@ namespace QuietAgent
             var visuals = new Visuals();
             var comfort = new Comfort();
             var modules = new ModuleHost(text => Log("notice", text),
-                new SpeedBoost(), new Gravity(), new Fly(), new FlyThroughWalls(), new Platforms(), new NoTagFreeze(),
-                new NoFog(), new NoParticles(), new BlackAndWhite(), new Esp(), new Tracers(), new NameTags(),
-                new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(), new Vibration(),
-                new MuteEveryone(comfort), new JoinNotices());
-            var voices = new Voices(message => { if (pipes.Connected) Send(message); });
+                new SpeedBoost(), new Gravity(), new SlowFall(),
+                new Fly(), new FlyThroughWalls(), new Swim(),
+                new Jetpack(), new Dash(), new Grapple(), new Checkpoint(),
+                new Platforms(), new WallWalk(), new SurfaceGrip(), new LongArms(), new NoTagFreeze(),
+                new NoFog(), new NoParticles(), new BlackAndWhite(), new ColorFilter(),
+                new Esp(), new EspDistance(), new Tracers(), new NameTags(), new HideCosmetics(),
+                new Crosshair(), new Readout(), new HandTrails(),
+                new TagReach(), new ShowTagReach(), new TaggerAlarm(), new NearestLine(), new PlayersLeft(),
+                new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(),
+                new Vibration(), new MusicVolume(), new BreakReminder(), new BatteryWarning(),
+                new MuteEveryone(comfort), new JoinNotices(), new TagNotices(), new HostNotices(),
+                new VoiceLimiter(comfort), new NearbyVoices(comfort));
+            void SendNow(JObject message) { if (pipes.Connected) Send(message); }
+            menu = new Menu(SendNow);
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, voices, new Reporting(), modules };
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), modules, menu };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }
@@ -39,6 +49,7 @@ namespace QuietAgent
         void Update()
         {
             if (stopping) return;
+            if (!pipes.Connected && greeted != 0) menu.Disconnected();
             if (pipes.Connected && greeted != pipes.Session)
             {
                 greeted = pipes.Session;

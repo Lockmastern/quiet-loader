@@ -11,7 +11,7 @@ You are taking over **Quiet Loader**, an external utility menu for Gorilla Tag o
 
 ## What it is
 
-A Rust window (egui) finds running Mono processes, injects a small C# agent into Gorilla Tag from memory, and controls it over two named pipes (one JSON message per line). Nothing is drawn in the game and nothing is written to the game folder.
+A Rust window (egui) finds running Mono processes, injects a small C# agent into Gorilla Tag from memory, and controls it over two named pipes (one JSON message per line). The same menu also opens inside the game. Nothing is written to the game folder.
 
 | Path | Contents |
 |---|---|
@@ -23,14 +23,15 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 
 ## What I decided
 
-- Modules are sorted into tabs: Room, Movement, Visual, Advantage, Stealth and Misc, in that order. Advantage is still empty. General ones are on the Dashboard, which is always first. Log is always last. Many more are planned.
+- Modules are sorted into tabs: Room, Movement, Visual, Advantage, Stealth and Misc, in that order. General ones are on the Dashboard, which is always first. Log is always last. Many more are planned.
 - The menu loads by itself (`App::auto_load`): not before the game has run for 15 seconds, at most 3 tries, and not again after Unload.
+- Stealth also has a panic key (F8, `hotkey.rs`) and a streamer mode (`App::shown`). It only covers my own screen.
 - Stealth has Clean Traces and Self Destruct (`ui/stealth.rs`, `remove.rs`). They delete only Quiet Loader's own files by exact path, never the source and never records of Windows or the game. Try Self Destruct only on a copy of the exe.
 - Movement, Advantage and ESP modules pause in normal public rooms (`Module.Restricted`, `ModuleHost.RestrictedAllowed`), whichever tab they are in. Keep that.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).
 - The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, report and master client. Each row (`ui/player.rs`) has a gorilla head in the player's color, a platform icon, the name, and one voice control: the speaker mutes, the light bar is the volume you set, and the dark bar is how loud they are. I supplied the gorilla and the platform icons as pixel art (`crates/app/assets`), shown at one point per pixel. The gorilla is two pictures: `monke_fur.png` is tinted with the player's color, `monke_face.png` is not.
-- The light version is the only one in use. Do not go back to the glass version and its 200 MB.
+- The light version is the only one in use. The glass version is dropped because of its 200 MB: do not build, check or update it.
 - It must work without BepInEx. Never add a dependency on BepInEx or Harmony.
 
 ## The two versions
@@ -47,11 +48,17 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 - Lite sounds are in `src/ui/lite/sound.rs`: startup and tab changes. Buttons and toggles are silent on purpose, because I am still choosing a click sound. Keep Microsoft's recordings out of the repo.
 - Finished programs go in `dist/`, which git ignores.
 
+## In-game menu
+
+Y opens it. It is the real `App`, drawn a second time: `src/lite/panel.rs` has its own egui context and picture, and `ui/keyboard.rs` is the keyboard under it. Pictures go to the game through shared memory with a random name (number, width, two heights, then two pictures used in turn). The game reports the pointer in picture pixels over the pipe. `agent/Features/Menu.cs` shows the picture, `Modules/Finger.cs` aims the ray and `Modules/Input.cs` reads all buttons. Modules must read buttons through `Controls`, which stays silent while the menu is open.
+
+The picture on a monitor comes from the game's "Shoulder Camera", not `Camera.main`. Use `Draw.View()`.
+
 ## Modules
 
 `agent/Modules` has one class per module. `ModuleHost` runs them and describes them to the app, which lists each one in the tab of its `Category`, so a new module needs no Rust code. The README explains how to add one. Check each one in the running game: "lower texture detail" and "turn off edge smoothing" were removed because they changed a setting but nothing on screen, and "full brightness" was dropped because light maps and ambient light could not brighten the map.
 
-The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so speed boost uses `siJumpMultiplier`. ESP, lines, names and disable tag freeze were tried on a stand-in, not on real players, and flying and platforms with simulated buttons, not in VR.
+The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so speed boost uses `siJumpMultiplier`. ESP, lines, names and disable tag freeze were tried on a stand-in, not on real players, and everything that needs a controller, the in-game menu included, with simulated buttons and not in VR.
 
 ## Voice and platform
 
@@ -62,7 +69,6 @@ The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so
 - The game takes about a minute to load. An agent injected before that answers only once it is done.
 
 - **An agent change needs a game restart.** Mono caches assemblies by name. The app compares the agent version with its own, so bump both `Cargo.toml` and `agent/QuietAgent.csproj` when the agent changes, and neither when it does not.
-- **Glass:** OpenGL shows black on this AMD card. It needs DX12 with `DxgiFromVisual`, plus the black class brush in `glass.rs`.
 - **The agent compiles against the installed game**, by default the Meta copy. Set `GORILLA_TAG_DIR` to use the Steam copy.
 - If the project is in OneDrive, put build output elsewhere with `CARGO_TARGET_DIR` or an untracked `.cargo/config.toml`.
 - `cargo test --workspace` injects into a separate test process, not the game.
@@ -78,4 +84,4 @@ The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); VR; corner resizing by hand; injection into the Meta copy.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy.

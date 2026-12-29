@@ -74,7 +74,9 @@ fn fonts() -> FontDefinitions {
 }
 
 pub fn apply(ctx: &egui::Context) {
-    ctx.set_fonts(fonts());
+    // Shared, because the menu in the game has a context of its own.
+    static FONTS: std::sync::OnceLock<FontDefinitions> = std::sync::OnceLock::new();
+    ctx.set_fonts(FONTS.get_or_init(fonts).clone());
     ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|s| {
         s.text_styles = [

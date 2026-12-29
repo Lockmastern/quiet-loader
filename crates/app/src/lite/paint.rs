@@ -2,6 +2,7 @@
 use egui::epaint::{ClippedPrimitive, ImageData, Mesh, Primitive, Vertex};
 use egui::{Color32, Rect, TextureId, TexturesDelta};
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 struct Texture {
     size: [usize; 2],
@@ -53,6 +54,24 @@ impl Canvas {
             paint_mesh(&mut self.pixels, size[0], clip, scale, mesh, texture);
         }
     }
+}
+
+/// A number that changes with the picture.
+pub fn identify(picture: &[ClippedPrimitive], size: [usize; 2]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    size.hash(&mut hash);
+    for part in picture {
+        let r = part.clip_rect;
+        [r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits).hash(&mut hash);
+        if let Primitive::Mesh(mesh) = &part.primitive {
+            mesh.texture_id.hash(&mut hash);
+            mesh.indices.hash(&mut hash);
+            for v in &mesh.vertices {
+                ([v.pos.x, v.pos.y, v.uv.x, v.uv.y].map(f32::to_bits), v.color).hash(&mut hash);
+            }
+        }
+    }
+    hash.finish()
 }
 
 /// Left, top, right and bottom, the last two exclusive.

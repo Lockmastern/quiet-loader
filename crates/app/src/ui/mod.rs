@@ -6,7 +6,10 @@ pub mod sound;
 #[cfg_attr(feature = "lite", path = "lite/layout.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/layout.rs")]
 mod layout;
+#[cfg(feature = "lite")]
+pub mod keyboard;
 mod log;
+mod misc;
 mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
@@ -31,6 +34,7 @@ use widgets::{caption, card, icon, icons, primary_button, warning};
 
 pub use layout::show;
 pub use theme::apply as style;
+pub use window::draw_for_game;
 
 const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
@@ -71,6 +75,20 @@ pub fn logo() -> egui::IconData {
     egui::IconData { rgba, width: SIZE as u32, height: SIZE as u32 }
 }
 
+/// Loaded when first needed, once for the window and once for the menu in the game.
+fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let id = egui::Id::unique("logo");
+    if let Some(logo) = ctx.data(|d| d.get_temp(id)) {
+        return logo;
+    }
+    let icon = logo();
+    let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+    let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+    let logo = ctx.load_texture("logo", image, smooth);
+    ctx.data_mut(|d| d.insert_temp(id, logo.clone()));
+    logo
+}
+
 fn page_body(app: &mut App, ui: &mut Ui) {
     if app.tab != Tab::Stealth {
         app.confirm = None;
@@ -78,6 +96,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
     match app.tab {
         Tab::Log => log::show(app, ui),
         Tab::Stealth => stealth::show(app, ui),
+        Tab::Misc if app.status() != Status::Connected => misc::own(app, ui),
         _ if app.status() != Status::Connected => {
             card(ui, |ui| {
                 ui.add_space(26.0);
@@ -96,7 +115,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
             });
         }
         Tab::Dashboard => dashboard::show(app, ui),
-        Tab::Misc => modules::page(app, ui, Category::Misc),
+        Tab::Misc => misc::show(app, ui),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),
@@ -107,6 +126,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
 /// A message that floats over the bottom of the page for a few seconds.
 fn notice(app: &App, ui: &Ui) {
     let Some((_, error, text)) = &app.notice else { return };
+    let text = app.shown(text);
     let (symbol, color) = if *error { (icons::WARNING, ERROR) } else { (icons::CHECK, GOOD) };
     let max = (ui.ctx().content_rect().width() - layout::LEFT - 110.0).min(460.0);
     egui::Area::new(egui::Id::unique("notice"))
@@ -122,7 +142,7 @@ fn notice(app: &App, ui: &Ui) {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.add(icon(symbol, 15.0, color));
-                        let galley = ui.painter().layout(text.clone(), FontId::proportional(14.0), TEXT, max);
+                        let galley = ui.painter().layout(text.to_string(), FontId::proportional(14.0), TEXT, max);
                         ui.add(Label::new(galley).selectable(false));
                     });
                 });

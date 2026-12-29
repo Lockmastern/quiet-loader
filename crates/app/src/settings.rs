@@ -17,6 +17,13 @@ pub struct Settings {
     pub time: Option<i32>,
     pub weather: Weather,
     pub rooms: Vec<String>,
+    /// Y opens the menu in the game.
+    pub game_menu: bool,
+    /// F8 switches every module off.
+    pub panic_key: bool,
+    /// Hide names and room codes.
+    pub streamer: bool,
+    pub on_top: bool,
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
 }
@@ -32,6 +39,10 @@ impl Default for Settings {
             time: None,
             weather: Weather::Default,
             rooms: Vec::new(),
+            game_menu: true,
+            panic_key: false,
+            streamer: false,
+            on_top: false,
             modules: BTreeMap::new(),
         }
     }
@@ -89,6 +100,7 @@ mod tests {
         assert_eq!(load(&path), settings);
         std::fs::write(&path, r#"{"fps_cap":60}"#).unwrap();
         assert_eq!(load(&path), Settings { fps_cap: Some(60), ..Default::default() });
+        assert!(load(&path).game_menu && !load(&path).panic_key, "files from before 0.1.9");
         std::fs::write(&path, r#"{"modules":{"player_boxes":1.0}}"#).unwrap();
         assert_eq!(load(&path).modules, [("esp".to_string(), 0.0)].into());
         std::fs::write(&path, "{broken").unwrap();

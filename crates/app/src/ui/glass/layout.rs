@@ -42,7 +42,7 @@ fn sidebar(app: &mut App, ui: &mut Ui) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(4.0);
-        ui.add(Image::new(&app.logo).fit_to_exact_size(vec2(26.0, 26.0)));
+        ui.add(Image::new(&super::logo_texture(ui.ctx())).fit_to_exact_size(vec2(26.0, 26.0)));
         // Not selectable, so the window can be dragged by its name.
         ui.add(Label::new(RichText::new("Quiet Loader").font(semibold(16.0))).selectable(false));
     });

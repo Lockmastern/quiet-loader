@@ -2,11 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod paint;
+mod panel;
 
 use egui::{ViewportEvent, ViewportId, ViewportInfo};
-use paint::Canvas;
+use paint::{identify, Canvas};
+use panel::Panel;
 use quiet_loader::app::App;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
@@ -15,7 +16,7 @@ use windows::Win32::Graphics::Gdi::{
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::platform::windows::WindowAttributesExtWindows;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Icon, Window, WindowId};
@@ -29,17 +30,22 @@ type Wake = Instant;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let events = EventLoop::<Wake>::with_user_event().build()?;
     let ctx = egui::Context::default();
-    let wake = events.create_proxy();
-    ctx.set_request_repaint_callback(move |info| {
-        if let Some(at) = Instant::now().checked_add(info.delay) {
-            let _ = wake.send_event(at);
-        }
-    });
+    let proxy = events.create_proxy();
+    ctx.set_request_repaint_callback(wake(proxy.clone()));
     let app = App::new(&ctx, false);
     let mut shell =
-        Shell { ctx, app, view: None, canvas: Canvas::default(), last: Instant::now(), next: None, shown: 0 };
+        Shell { ctx, app, proxy, panel: None, view: None, canvas: Canvas::default(), last: Instant::now(), next: None, shown: 0 };
     events.run_app(&mut shell)?;
     Ok(())
+}
+
+fn wake(proxy: EventLoopProxy<Wake>) -> impl Fn(egui::RequestRepaintInfo) + Send + Sync {
+    let proxy = std::sync::Mutex::new(proxy);
+    move |info| {
+        if let Some(at) = Instant::now().checked_add(info.delay) {
+            let _ = proxy.lock().unwrap().send_event(at);
+        }
+    }
 }
 
 struct View {
@@ -51,6 +57,9 @@ struct View {
 struct Shell {
     ctx: egui::Context,
     app: App,
+    proxy: EventLoopProxy<Wake>,
+    /// The menu in the game, while it is open.
+    panel: Option<Panel>,
     view: Option<View>,
     canvas: Canvas,
     last: Instant,
@@ -102,24 +111,31 @@ impl Shell {
         }
         self.canvas.free_textures(&output.textures_delta);
         output.textures_delta.clear();
+        self.menu_in_game();
     }
-}
 
-fn identify(picture: &[egui::ClippedPrimitive], size: [usize; 2]) -> u64 {
-    let mut hash = DefaultHasher::new();
-    size.hash(&mut hash);
-    for part in picture {
-        let r = part.clip_rect;
-        [r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits).hash(&mut hash);
-        if let egui::epaint::Primitive::Mesh(mesh) = &part.primitive {
-            mesh.texture_id.hash(&mut hash);
-            mesh.indices.hash(&mut hash);
-            for v in &mesh.vertices {
-                ([v.pos.x, v.pos.y, v.uv.x, v.uv.y].map(f32::to_bits), v.color).hash(&mut hash);
+    fn menu_in_game(&mut self) {
+        if !self.app.game_menu.open {
+            self.panel = None;
+            return;
+        }
+        if self.panel.is_none() {
+            match Panel::new(wake(self.proxy.clone())) {
+                Ok(panel) => {
+                    self.app.show_menu(panel.name().to_owned());
+                    self.panel = Some(panel);
+                }
+                Err(e) => {
+                    self.app.add_log(true, format!("The menu in the game could not open: {e}"));
+                    self.app.close_menu();
+                }
             }
         }
+        if self.panel.as_mut().is_some_and(|panel| !panel.frame(&mut self.app)) {
+            self.app.close_menu();
+            self.panel = None;
+        }
     }
-    hash.finish()
 }
 
 /// Copies the picture to the window.

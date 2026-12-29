@@ -1,10 +1,12 @@
 //! Application state: scanning, injecting, and the link to the agent.
+use crate::hotkey::Hotkey;
 use crate::ipc::{Event, Session};
 use crate::remove;
 use crate::settings::{self, Settings};
 use crate::ui;
 use injector::process::Scan;
 use protocol::{Command, Envelope, Hello, Message, State, Weather, PROTOCOL_VERSION};
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
@@ -26,6 +28,8 @@ const AUTO_TRIES: u32 = 3;
 const AUTO_RETRY: Duration = Duration::from_secs(10);
 /// How long the game gets to put its settings back before Quiet Loader deletes itself.
 const UNLOAD_WAIT: Duration = Duration::from_secs(2);
+/// How long settings have to stay the same to be saved while a mouse button is down.
+const SAVE_AFTER: Duration = Duration::from_secs(1);
 const MAX_LOG: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,6 +72,22 @@ enum InjectEvent {
     Done(Result<(), String>),
 }
 
+/// One report of where the user points at the menu in the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pointer {
+    /// In pixels of the picture.
+    pub at: Option<(f32, f32)>,
+    pub down: bool,
+    pub scroll: f32,
+}
+
+/// The menu inside the game. The window that draws it takes the input.
+#[derive(Default)]
+pub struct GameMenu {
+    pub open: bool,
+    pub input: Vec<Pointer>,
+}
+
 pub struct App {
     pub tab: Tab,
     pub settings: Settings,
@@ -81,7 +101,12 @@ pub struct App {
     pub room_input: String,
     /// The button in the Stealth tab that is asking whether you are sure.
     pub confirm: Option<Removal>,
-    pub logo: egui::TextureHandle,
+    pub game_menu: GameMenu,
+    /// Everyone met so far, for streamer mode.
+    names: Vec<String>,
+    codes: Vec<String>,
+    hotkey: Option<Hotkey>,
+    on_top: bool,
     /// The window is see-through. Otherwise it is drawn solid.
     pub glass: bool,
     session: Option<Session>,
@@ -101,6 +126,8 @@ pub struct App {
     started: Instant,
     settings_path: Option<PathBuf>,
     saved: Settings,
+    /// The settings as last seen, and since when they have been like that.
+    seen: (Settings, Instant),
     ctx: egui::Context,
 }
 
@@ -108,10 +135,6 @@ impl App {
     /// `glass` is whether the window is see-through.
     pub fn new(ctx: &egui::Context, glass: bool) -> Self {
         ui::style(ctx);
-        let icon = ui::logo();
-        let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
-        let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-        let logo = ctx.load_texture("logo", image, smooth);
         let (tx, scans) = channel();
         let wake = ctx.clone();
         std::thread::spawn(move || {
@@ -126,6 +149,7 @@ impl App {
         Self {
             tab: Tab::Log,
             saved: settings.clone(),
+            seen: (settings.clone(), Instant::now()),
             settings,
             scan: Ok(Scan { mono: Vec::new(), denied: 0 }),
             hello: None,
@@ -135,7 +159,11 @@ impl App {
             notice: None,
             room_input: String::new(),
             confirm: None,
-            logo,
+            game_menu: GameMenu::default(),
+            names: Vec::new(),
+            codes: Vec::new(),
+            hotkey: None,
+            on_top: false,
             glass,
             session: None,
             session_since: Instant::now(),
@@ -205,7 +233,64 @@ impl App {
         }
     }
 
+    /// For commands the user did not give, which need no line in the log.
+    fn send_quietly(&mut self, command: Command) {
+        self.send("", command);
+    }
+
+    pub fn allow_menu(&mut self) {
+        self.send_quietly(Command::SetMenu { enabled: self.settings.game_menu });
+    }
+
+    /// Tells the game where to find the menu's picture.
+    pub fn show_menu(&mut self, name: String) {
+        self.send_quietly(Command::MenuPicture { name });
+    }
+
+    pub fn close_menu(&mut self) {
+        self.game_menu = GameMenu::default();
+        self.send_quietly(Command::CloseMenu);
+    }
+
+    /// Switches every module off, now and for the next time.
+    pub fn panic(&mut self) {
+        self.settings.modules.clear();
+        let on: Vec<String> = self.state.modules.iter().filter(|m| m.value.is_some()).map(|m| m.id.clone()).collect();
+        if self.connected {
+            for module in on {
+                self.send_quietly(Command::SetModule { module, value: None });
+            }
+            self.close_menu();
+        }
+        self.add_log(false, "Panic key: every module is off");
+    }
+
+    /// Text that may name a player or a room, as it may be shown.
+    pub fn shown<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if !self.settings.streamer {
+            return text.into();
+        }
+        let mut hidden = text.to_owned();
+        for room in self.settings.rooms.iter().chain(&self.codes) {
+            hidden = replace_word(&hidden, room, HIDDEN);
+        }
+        // The longest first, so a name that contains another is replaced as a whole.
+        let mut names: Vec<_> = self.names.iter().enumerate().collect();
+        names.sort_by_key(|(_, name)| std::cmp::Reverse(name.len()));
+        for (i, name) in names {
+            hidden = replace_word(&hidden, name, &format!("Player {}", i + 1));
+        }
+        hidden.into()
+    }
+
+    fn met_room(&mut self, code: String) {
+        if !code.is_empty() && !self.codes.contains(&code) {
+            self.codes.push(code);
+        }
+    }
+
     pub fn join_room(&mut self, code: String) {
+        self.met_room(code.clone());
         self.joining = Some((code.clone(), Instant::now()));
         self.send(JOIN, Command::JoinRoom { code });
     }
@@ -345,6 +430,7 @@ impl App {
         self.voices.clear();
         self.pending.clear();
         self.joining = None;
+        self.game_menu = GameMenu::default();
     }
 
     fn poll_injection(&mut self) {
@@ -400,6 +486,7 @@ impl App {
                     self.settings.modules.clear(); // They are all off now.
                 }
                 self.hello = Some(hello);
+                self.allow_menu();
                 if self.tab == Tab::Log {
                     self.tab = Tab::Dashboard;
                 }
@@ -409,8 +496,16 @@ impl App {
                 if !self.state.in_room {
                     self.voices.clear();
                 }
+                self.met_room(self.state.room.clone());
+                for player in &self.state.players {
+                    if !player.name.is_empty() && !self.names.contains(&player.name) {
+                        self.names.push(player.name.clone());
+                    }
+                }
             }
             Message::Voices { levels } => self.voices = levels.into_iter().collect(),
+            Message::Menu { open } => self.game_menu = GameMenu { open, input: Vec::new() },
+            Message::Pointer { at, down, scroll } => self.game_menu.input.push(Pointer { at, down, scroll }),
             Message::Result { id, ok, message } => {
                 let label = self.pending.remove(&id).unwrap_or_else(|| "Command".into());
                 if label == JOIN && !ok {
@@ -420,6 +515,7 @@ impl App {
                     self.add_log(false, "Join room: request sent");
                 } else if ok && label == REPORT {
                     self.notify(false, "Report sent");
+                } else if ok && label.is_empty() {
                 } else if ok {
                     self.add_log(false, format!("{label}: done"));
                 } else {
@@ -466,6 +562,29 @@ impl App {
         }
     }
 
+    fn poll_window(&mut self, ctx: &egui::Context) {
+        if self.on_top != self.settings.on_top {
+            self.on_top = self.settings.on_top;
+            let level = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+        }
+        if self.settings.panic_key != self.hotkey.is_some() {
+            let wake = self.ctx.clone();
+            self.hotkey = self.settings.panic_key.then(|| Hotkey::f8(move || wake.request_repaint()));
+        }
+        match self.hotkey.as_ref().map(Hotkey::poll) {
+            Some(Ok(true)) => {
+                self.panic();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+            Some(Err(e)) => {
+                self.settings.panic_key = false;
+                self.notify(true, e);
+            }
+            _ => {}
+        }
+    }
+
     /// Call before each frame, and while the window is hidden.
     pub fn update(&mut self, ctx: &egui::Context) {
         self.poll_scans();
@@ -473,12 +592,17 @@ impl App {
         self.poll_session();
         self.poll_join();
         self.auto_load();
+        self.poll_window(ctx);
         self.poll_leaving(ctx);
         if self.notice.as_ref().is_some_and(|(at, ..)| at.elapsed() > Duration::from_secs(8)) {
             self.notice = None;
         }
-        // Wait for a drag to finish so a slider does not write the file every frame.
-        if !ctx.input(|i| i.pointer.any_down()) {
+        if self.seen.0 != self.settings {
+            self.seen = (self.settings.clone(), Instant::now());
+        }
+        // Wait for a drag to finish so a slider does not write the file every frame. The button may
+        // seem to be down for good, because Windows keeps its release after moving the window.
+        if !ctx.input(|i| i.pointer.any_down()) || self.seen.1.elapsed() > SAVE_AFTER {
             self.save_settings();
         }
         ctx.request_repaint_after(Duration::from_millis(500));
@@ -489,6 +613,26 @@ impl App {
     }
 }
 
+const HIDDEN: &str = "\u{2022}\u{2022}\u{2022}\u{2022}";
+
+/// Replaces `word` where it is not part of a longer one.
+fn replace_word(text: &str, word: &str, with: &str) -> String {
+    if word.is_empty() {
+        return text.to_owned();
+    }
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(word) {
+        let (before, after) = (&rest[..at], &rest[at + word.len()..]);
+        let last = before.chars().next_back().or_else(|| result.chars().next_back());
+        let inside = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+        result += before;
+        result += if inside(last) || inside(after.chars().next()) { word } else { with };
+        rest = after;
+    }
+    result + rest
+}
+
 /// `age` is how long the game has been running, `since` when the last automatic load ended.
 fn should_load(on: bool, age: Option<Duration>, tries: u32, since: Option<Duration>) -> bool {
     on && tries < AUTO_TRIES && age.is_none_or(|age| age >= GAME_START) && since.is_none_or(|since| since >= AUTO_RETRY)
@@ -497,6 +641,54 @@ fn should_load(on: bool, age: Option<Duration>, tries: u32, since: Option<Durati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hides_whole_words_only() {
+        assert_eq!(replace_word("AL joined, ALAN left AL", "AL", "Player 1"), "Player 1 joined, ALAN left Player 1");
+        assert_eq!(replace_word("nobody", "", "x"), "nobody");
+        assert_eq!(replace_word("AA", "A", "x"), "AA");
+    }
+
+    #[test]
+    fn streamer_mode_and_panic() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx, false);
+        app.settings_path = None;
+        app.settings = Settings { rooms: vec!["SAVED1".into()], ..Default::default() };
+        app.settings.modules.insert("fly".into(), 10.0);
+        let player = |name: &str| protocol::Player { name: name.into(), ..Default::default() };
+        let state = State { in_room: true, room: "ROOM9".into(), players: vec![player("BOB"), player("BOB SMITH")], ..Default::default() };
+        app.receive(Message::State(state));
+        let text = "BOB SMITH and BOB are in ROOM9, not SAVED1";
+        assert_eq!(app.shown(text), text);
+        app.settings.streamer = true;
+        assert_eq!(app.shown(text), format!("Player 2 and Player 1 are in {HIDDEN}, not {HIDDEN}"));
+        app.panic();
+        assert!(app.settings.modules.is_empty());
+    }
+
+    #[test]
+    fn saves_even_if_the_button_seems_stuck() {
+        let path = std::env::temp_dir().join(format!("quiet-loader-stuck-{}", std::process::id())).join("settings.json");
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx, false);
+        app.settings = Settings { auto_load: false, ..Default::default() };
+        app.settings_path = Some(path.clone());
+        let pos = egui::pos2(5.0, 5.0);
+        let press = egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        };
+        let input = egui::RawInput { events: vec![egui::Event::PointerMoved(pos), press], ..Default::default() };
+        ctx.run_ui(input, |ui| app.update(&ui.ctx().clone())).drop_without_applying_deltas();
+        assert!(!path.exists(), "a drag may still be going on");
+        app.seen.1 -= SAVE_AFTER * 2;
+        app.update(&ctx);
+        assert!(path.exists());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn automatic_loading() {

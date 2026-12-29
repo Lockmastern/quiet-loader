@@ -1,12 +1,24 @@
 //! Removes what Quiet Loader leaves on this computer.
 use super::modules;
-use super::widgets::{button, card, divider, footnote, row};
+use super::widgets::{button, caption, card, divider, footnote, row, toggle};
 use crate::app::{App, Removal, Status};
 use egui::Ui;
 use protocol::Category;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let busy = matches!(app.status(), Status::Injecting | Status::WaitingForAgent) || app.leaving();
+    caption(ui, "Privacy");
+    card(ui, |ui| {
+        row(ui, "Panic key", "F8 switches every module off and minimizes this window", |ui| {
+            toggle(ui, &mut app.settings.panic_key, "Panic key")
+        });
+        divider(ui);
+        row(ui, "Streamer mode", "Hides player names and room codes in this window", |ui| {
+            toggle(ui, &mut app.settings.streamer, "Streamer mode")
+        });
+    });
+    ui.add_space(12.0);
+    caption(ui, "Clean up");
     let mut chosen = None;
     card(ui, |ui| {
         let about = "Unloads the menu and deletes all settings, saved rooms and the log";

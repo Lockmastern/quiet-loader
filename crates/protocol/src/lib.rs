@@ -62,6 +62,11 @@ pub enum Command {
     ReportPlayer { actor: i32, reason: ReportReason },
     /// `None` switches the module off.
     SetModule { module: String, value: Option<f32> },
+    /// Whether the menu may open in the game.
+    SetMenu { enabled: bool },
+    /// The shared memory that holds the menu's picture. See `crates/app/src/lite/panel.rs`.
+    MenuPicture { name: String },
+    CloseMenu,
     Unload,
 }
 
@@ -180,6 +185,10 @@ pub enum Message {
     State(State),
     /// How loud each player is, from 0 to 1. Silent players are left out.
     Voices { levels: Vec<(i32, f32)> },
+    /// The user opened or closed the menu in the game.
+    Menu { open: bool },
+    /// Where the user points at the menu's picture, in its pixels. No place means next to it.
+    Pointer { at: Option<(f32, f32)>, down: bool, #[serde(default)] scroll: f32 },
     Result { id: u64, ok: bool, #[serde(default)] message: Option<String> },
     Log { level: String, message: String },
     Bye,
@@ -234,6 +243,16 @@ mod tests {
         assert_eq!((p.mic, p.color, p.platform), (Some(true), Some([255, 0, 113]), Platform::MetaPc));
         assert_eq!(player(r#"{"platform":"from the future"}"#).platform, Platform::Unknown);
         assert_eq!(player("{}").mic, None);
+    }
+
+    #[test]
+    fn menu_messages() {
+        let m: Message = serde_json::from_str(r#"{"type":"pointer","at":[12.5,3],"down":true}"#).unwrap();
+        assert_eq!(m, Message::Pointer { at: Some((12.5, 3.0)), down: true, scroll: 0.0 });
+        let m: Message = serde_json::from_str(r#"{"type":"pointer","at":null,"down":false,"scroll":-2}"#).unwrap();
+        assert_eq!(m, Message::Pointer { at: None, down: false, scroll: -2.0 });
+        let m: Message = serde_json::from_str(r#"{"type":"menu","open":true}"#).unwrap();
+        assert_eq!(m, Message::Menu { open: true });
     }
 
     #[test]

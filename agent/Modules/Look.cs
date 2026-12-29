@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using GorillaTag.Rendering;
-using TMPro;
 using UnityEngine;
 
 namespace QuietAgent.Modules
@@ -64,13 +63,46 @@ namespace QuietAgent.Modules
         public override Category Category => Category.Visual;
         public override string Group => "Look";
 
-        public override void Apply(float value) => Set(true);
-        public override void Undo() => Set(false);
+        public override void Apply(float value) => Tint.SetGray(true);
+        public override void Undo() => Tint.SetGray(false);
+    }
 
-        static void Set(bool on)
+    /// <summary>The game can tint the whole picture, which two modules use. A color wins over gray.</summary>
+    static class Tint
+    {
+        static bool gray;
+        static Color? color;
+
+        public static void SetGray(bool on) { gray = on; Apply(); }
+        public static void SetColor(Color? value) { color = value; Apply(); }
+
+        static void Apply()
         {
-            if (GameLightingManager.instance != null) GameLightingManager.instance.SetDesaturateAndTintEnabled(on, Color.white);
+            var lights = GameLightingManager.instance;
+            if (lights != null) lights.SetDesaturateAndTintEnabled(gray || color.HasValue, color ?? Color.white);
         }
+    }
+
+    public sealed class ColorFilter : Module
+    {
+        public override string Id => "color_filter";
+        public override string Name => "Color filter";
+        public override string About => "Paints the whole world in one color";
+        public override Category Category => Category.Visual;
+        public override string Group => "Look";
+        public override string[] Choices => new[] { "Sepia", "Night green", "Cold blue", "Warm red", "Slow rainbow" };
+        static readonly Color[] Colors =
+        {
+            new Color(1f, 0.8f, 0.55f), new Color(0.35f, 1f, 0.4f), new Color(0.5f, 0.75f, 1f), new Color(1f, 0.5f, 0.4f),
+        };
+
+        public override void EveryFrame(float value)
+        {
+            int choice = Mathf.RoundToInt(value);
+            Tint.SetColor(choice < Colors.Length ? Colors[choice] : Color.HSVToRGB(Time.unscaledTime / 20 % 1, 0.55f, 1));
+        }
+
+        public override void Undo() => Tint.SetColor(null);
     }
 
     public sealed class NameTags : Module
@@ -80,47 +112,55 @@ namespace QuietAgent.Modules
         public override string About => "Large names that always face you. Hidden by walls";
         public override Category Category => Category.Visual;
         public override string Group => "Players";
-        readonly Dictionary<VRRig, TextMeshPro> tags = new Dictionary<VRRig, TextMeshPro>();
-        readonly HashSet<VRRig> seen = new HashSet<VRRig>();
+        readonly Draw.Labels labels = new Draw.Labels(false);
 
         public override void EveryFrame(float value)
         {
-            var camera = Camera.main;
+            var camera = Draw.View();
             if (camera == null) return;
-            seen.Clear();
+            labels.Begin();
             foreach (var rig in Draw.OtherPlayers())
-            {
-                seen.Add(rig);
-                Show(rig, rig.Creator.SanitizedNickName ?? "", camera.transform);
-            }
-            foreach (var pair in tags)
-                if (pair.Value != null) pair.Value.enabled = pair.Key != null && seen.Contains(pair.Key);
+                labels.Add(rig, rig.Creator?.SanitizedNickName ?? "", 0.65f, rig.setMatIndex > 0 ? Draw.Tagged : Color.white, camera.transform);
+            labels.End();
         }
 
-        internal void Show(VRRig rig, string name, Transform camera)
+        public override void Undo() => labels.Clear();
+    }
+
+    /// <summary>Leaves out other players' items. They still wear them for everyone else.</summary>
+    public sealed class HideCosmetics : Module
+    {
+        public override string Id => "hide_cosmetics";
+        public override string Name => "Hide cosmetics";
+        public override string About => "Other players without their hats and items";
+        public override Category Category => Category.Visual;
+        public override string Group => "Players";
+        readonly List<Renderer> hidden = new List<Renderer>();
+
+        public override void Apply(float value)
         {
-            if (!tags.TryGetValue(rig, out var text) || text == null)
+            hidden.RemoveAll(r => r == null);
+            foreach (var rig in Draw.OtherPlayers())
             {
-                var host = new GameObject("QuietName");
-                Object.DontDestroyOnLoad(host);
-                tags[rig] = text = host.AddComponent<TextMeshPro>();
-                if (rig.playerText1 != null) text.font = rig.playerText1.font;
-                text.alignment = TextAlignmentOptions.Center;
-                text.fontSize = 1.2f;
+                if (rig.mergedSet?.items == null || rig.cosmeticsObjectRegistry == null) continue;
+                foreach (var item in rig.mergedSet.items)
+                {
+                    if (item.isNullItem || !rig.cosmeticsObjectRegistry.TryGetLoaded(item.displayName, out var parts)) continue;
+                    foreach (var renderer in parts.allRenderers)
+                    {
+                        if (renderer == null || renderer.forceRenderingOff) continue;
+                        renderer.forceRenderingOff = true;
+                        hidden.Add(renderer);
+                    }
+                }
             }
-            text.enabled = true;
-            if (text.text != name) text.text = name;
-            text.color = rig.setMatIndex > 0 ? Draw.Tagged : Color.white;
-            text.transform.localScale = Vector3.one * rig.scaleFactor;
-            text.transform.position = rig.transform.position + Vector3.up * 0.65f * rig.scaleFactor;
-            text.transform.rotation = Quaternion.LookRotation(text.transform.position - camera.position);
         }
 
         public override void Undo()
         {
-            foreach (var text in tags.Values)
-                if (text != null) Object.Destroy(text.gameObject);
-            tags.Clear();
+            foreach (var renderer in hidden)
+                if (renderer != null) renderer.forceRenderingOff = false;
+            hidden.Clear();
         }
     }
 }

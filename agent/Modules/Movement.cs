@@ -1,7 +1,8 @@
+using System.Collections.Generic;
+using System.Reflection;
 using GorillaLocomotion;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.XR;
 
 namespace QuietAgent.Modules
 {
@@ -60,6 +61,164 @@ namespace QuietAgent.Modules
         public override void Undo() { }
     }
 
+    public sealed class SlowFall : MovementModule
+    {
+        public override string Id => "slow_fall";
+        public override string Name => "Slow fall";
+        public override string About => "The fastest you can fall";
+        public override string Group => "Speed and gravity";
+        public override float Min => 1;
+        public override float Max => 20;
+        public override float Default => 3;
+        public override string Suffix => " m/s";
+
+        public override void EveryPhysicsStep(float value)
+        {
+            var player = GTPlayer.Instance;
+            if (player == null || Fly.Flying) return;
+            var speed = player.playerRigidBody.linearVelocity;
+            if (speed.y >= -value) return;
+            speed.y = -value;
+            player.playerRigidBody.linearVelocity = speed;
+        }
+
+        public override void Undo() { }
+    }
+
+    public sealed class Swim : MovementModule
+    {
+        public override string Id => "swim";
+        public override string Name => "Swim in air";
+        public override string About => "Moves you as if you were under water, everywhere";
+        public override string Group => "Flying";
+
+        public override void Apply(float value)
+        {
+            if (GTPlayer.Instance != null) GTPlayer.Instance.forcedUnderwater = true;
+        }
+
+        public override void Undo()
+        {
+            if (GTPlayer.Instance != null) GTPlayer.Instance.forcedUnderwater = false;
+        }
+    }
+
+    public sealed class LongArms : MovementModule
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        static readonly FieldInfo Offset = typeof(GTPlayer.HandState).GetField("handOffset", Any);
+        static readonly FieldInfo[] Hands = { typeof(GTPlayer).GetField("leftHand", Any), typeof(GTPlayer).GetField("rightHand", Any) };
+
+        public override string Id => "long_arms";
+        public override string Name => "Long arms";
+        public override string About => "How far your hands reach. VR only";
+        public override string Group => "Hands";
+        public override float Min => 100;
+        public override float Max => 200;
+        public override float Step => 5;
+        public override float Default => 125;
+        public override string Suffix => "%";
+        readonly Vector3?[] original = new Vector3?[2];
+        float? length;
+
+        public override void Probe()
+        {
+            if (Offset == null || Hands[0] == null || Hands[1] == null) throw new System.MissingFieldException("GTPlayer", "handOffset");
+        }
+
+        public override void EveryFrame(float value)
+        {
+            var player = GTPlayer.Instance;
+            if (player == null || player.scale <= 0) return;
+            length ??= player.MaxArmLengthAllowed;
+            player.MaxArmLengthAllowed = length.Value * value / 100;
+            var head = player.headCollider.transform.position;
+            for (int i = 0; i < 2; i++)
+            {
+                // The hands are values, not objects, so the changed one has to be put back.
+                object hand = Hands[i].GetValue(player);
+                original[i] ??= (Vector3)Offset.GetValue(hand);
+                var controller = ((GTPlayer.HandState)hand).controllerTransform;
+                var extra = (controller.position - head) * (value / 100 - 1) / player.scale;
+                Offset.SetValue(hand, original[i].Value + Quaternion.Inverse(controller.rotation) * extra);
+                Hands[i].SetValue(player, hand);
+            }
+        }
+
+        public override void Undo()
+        {
+            var player = GTPlayer.Instance;
+            if (player != null && length.HasValue)
+            {
+                player.MaxArmLengthAllowed = length.Value;
+                for (int i = 0; i < 2; i++)
+                {
+                    if (!original[i].HasValue) continue;
+                    object hand = Hands[i].GetValue(player);
+                    Offset.SetValue(hand, original[i].Value);
+                    Hands[i].SetValue(player, hand);
+                }
+            }
+            original[0] = original[1] = null;
+            length = null;
+        }
+    }
+
+    public sealed class SurfaceGrip : MovementModule
+    {
+        public override string Id => "surface_grip";
+        public override string Name => "Surface grip";
+        public override string About => "How your hands hold on, on every surface";
+        public override string Group => "Climbing";
+        public override string[] Choices => new[] { "Never slip", "Everything is ice" };
+        List<GTPlayer.MaterialData> materials;
+        List<GTPlayer.MaterialData> original;
+        readonly Dictionary<GorillaSurfaceOverride, float> surfaces = new Dictionary<GorillaSurfaceOverride, float>();
+        float next;
+
+        public override void Apply(float value)
+        {
+            if (Mathf.RoundToInt(value) == 1) { Undo(); return; }
+            var player = GTPlayer.Instance;
+            if (player == null || Time.unscaledTime < next) return;
+            // The materials stay the same, but every area brings its own surfaces.
+            next = Time.unscaledTime + 2;
+            if (materials == null)
+            {
+                materials = player.materialData;
+                original = new List<GTPlayer.MaterialData>(materials);
+                for (int i = 0; i < materials.Count; i++)
+                {
+                    var material = materials[i];
+                    if (material.slidePercent > player.defaultSlideFactor) material.overrideSlidePercent = false;
+                    materials[i] = material;
+                }
+            }
+            foreach (var surface in Object.FindObjectsByType<GorillaSurfaceOverride>(FindObjectsSortMode.None))
+            {
+                if (surface.slidePercentageOverride <= player.defaultSlideFactor) continue;
+                surfaces[surface] = surface.slidePercentageOverride;
+                surface.slidePercentageOverride = -1;
+            }
+        }
+
+        public override void EveryFrame(float value)
+        {
+            if (Mathf.RoundToInt(value) == 1 && GTPlayer.Instance != null) GTPlayer.Instance.SetMaximumSlipThisFrame();
+        }
+
+        public override void Undo()
+        {
+            if (materials != null)
+                for (int i = 0; i < materials.Count && i < original.Count; i++) materials[i] = original[i];
+            foreach (var pair in surfaces)
+                if (pair.Key != null) pair.Key.slidePercentageOverride = pair.Value;
+            surfaces.Clear();
+            materials = original = null;
+            next = 0;
+        }
+    }
+
     public sealed class Fly : MovementModule
     {
         public override string Id => "fly";
@@ -72,12 +231,12 @@ namespace QuietAgent.Modules
         public override string Suffix => " m/s";
 
         public static bool Flying { get; private set; }
-        static bool Pressed(Key key) => Keyboard.current != null && Application.isFocused && Keyboard.current[key].isPressed;
+        static bool Pressed(Key key) => !Controls.MenuOpen && Controls.Key(key);
 
         public override void EveryFrame(float value)
         {
             float turn = (Pressed(Key.RightArrow) ? 1 : 0) - (Pressed(Key.LeftArrow) ? 1 : 0);
-            if (turn != 0 && !XRSettings.isDeviceActive && GTPlayer.Instance != null)
+            if (turn != 0 && !Controls.VR && GTPlayer.Instance != null)
                 GTPlayer.Instance.Turn(turn * 120 * Time.deltaTime);
         }
 
@@ -87,10 +246,9 @@ namespace QuietAgent.Modules
             if (player == null) return;
             var head = player.headCollider.transform;
             Vector3 direction;
-            if (XRSettings.isDeviceActive)
+            if (Controls.VR)
             {
-                var input = ControllerInputPoller.instance;
-                Flying = input != null && input.rightControllerPrimaryButton;
+                Flying = Controls.Held(Button.Fly);
                 direction = head.forward;
             }
             else
@@ -154,10 +312,9 @@ namespace QuietAgent.Modules
         public override void EveryFrame(float value)
         {
             var player = GTPlayer.Instance;
-            var input = ControllerInputPoller.instance;
-            if (player == null || input == null) return;
-            Hold(ref left, input.leftGrab, player.LeftHand.controllerTransform, player.scale);
-            Hold(ref right, input.rightGrab, player.RightHand.controllerTransform, player.scale);
+            if (player == null) return;
+            Hold(ref left, Controls.Held(Button.LeftPlatform), player.LeftHand.controllerTransform, player.scale);
+            Hold(ref right, Controls.Held(Button.RightPlatform), player.RightHand.controllerTransform, player.scale);
         }
 
         static void Hold(ref GameObject block, bool held, Transform hand, float scale)

@@ -23,7 +23,14 @@ namespace QuietAgent.Features
             public float? Volume;
             public AudioSource Source;
             public float OriginalVolume;
+            // What the two hearing modules leave of it.
+            public float Part = 1;
         }
+
+        /// <summary>Voices above this level are turned down. Null while the module is off.</summary>
+        internal float? Loudest;
+        /// <summary>Voices from farther away are silent.</summary>
+        internal float? Farthest;
 
         readonly Dictionary<int, Change> changes = new Dictionary<int, Change>();
         string room;
@@ -97,21 +104,48 @@ namespace QuietAgent.Features
             }
         }
 
+        /// <summary>Quiet at once, and louder again slowly, so it does not pump between words.</summary>
+        internal static float NextPart(float part, float level, float distance, float? loudest, float? farthest, float seconds)
+        {
+            float want = loudest.HasValue && level > loudest ? loudest.Value / level : 1;
+            // Fades over the last meter.
+            if (farthest.HasValue) want *= Mathf.Clamp01(farthest.Value + 1 - distance);
+            return want < part ? want : Mathf.MoveTowards(part, want, seconds);
+        }
+
+        public override void EveryFrame()
+        {
+            if (!Loudest.HasValue && !Farthest.HasValue) return;
+            var head = GorillaLocomotion.GTPlayer.Instance;
+            if (head == null || VRRigCache.Instance == null) return;
+            foreach (var rig in VRRigCache.ActiveRigContainers)
+            {
+                if (rig == null || rig.Rig == null || rig.Creator == null || rig.Creator.IsNull || rig.Creator.IsLocal) continue;
+                int actor = rig.Creator.ActorNumber;
+                if (!changes.TryGetValue(actor, out var change)) changes[actor] = change = new Change();
+                float distance = Vector3.Distance(rig.Rig.transform.position, head.headCollider.transform.position);
+                change.Part = NextPart(change.Part, Voices.Level(rig), distance, Loudest, Farthest, Time.unscaledDeltaTime);
+                ApplyVolume(rig, change);
+            }
+        }
+
         static void ApplyVolume(RigContainer rig, Change change)
         {
             var source = VoiceOf(rig);
-            if (source == null || !change.Volume.HasValue) return;
+            if (source == null || (!change.Volume.HasValue && change.Part == 1 && change.Source == null)) return;
             if (change.Source != source)
             {
                 change.Source = source;
                 change.OriginalVolume = source.volume;
             }
-            float volume = change.OriginalVolume * change.Volume.Value;
+            float volume = change.OriginalVolume * (change.Volume ?? 1) * change.Part;
             if (!Mathf.Approximately(source.volume, volume)) source.volume = volume;
         }
 
         public override void Tick()
         {
+            if (!Loudest.HasValue && !Farthest.HasValue)
+                foreach (var change in changes.Values) change.Part = 1;
             var network = NetworkSystem.Instance;
             string current = network != null && network.InRoom ? network.RoomName : null;
             if (current != room)
@@ -137,7 +171,7 @@ namespace QuietAgent.Features
 
         static void RestoreVolume(Change change)
         {
-            if (change.Volume.HasValue && change.Source != null) change.Source.volume = change.OriginalVolume;
+            if (change.Source != null) change.Source.volume = change.OriginalVolume;
         }
 
         public override void Report(JObject state)

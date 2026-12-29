@@ -38,6 +38,7 @@ fn join_or_leave(app: &mut App, ui: &mut Ui) {
             let edit = ui.add(
                 TextEdit::singleline(&mut app.room_input)
                     .hint_text(RichText::new("Code").color(TEXT_DIM))
+                    .password(app.settings.streamer)
                     .margin(Margin::symmetric(10, 6))
                     .min_size(vec2(0.0, 30.0))
                     .desired_width(130.0),
@@ -57,7 +58,7 @@ fn join_or_leave(app: &mut App, ui: &mut Ui) {
         warning(ui, *e);
     }
     if let Some(code) = app.joining() {
-        ui.label(format!("Joining {code}..."));
+        ui.label(format!("Joining {}...", app.shown(code)));
     }
 }
 
@@ -67,10 +68,11 @@ fn saved_rooms(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 6.0);
         for (i, code) in app.settings.rooms.iter().enumerate() {
-            if button(ui, true, code).on_hover_text("Join this room").clicked() {
+            let name = if app.settings.streamer { format!("Room {}", i + 1) } else { code.clone() };
+            if button(ui, true, &name).on_hover_text("Join this room").clicked() {
                 join = Some(code.clone());
             }
-            if button(ui, true, "×").on_hover_text(format!("Remove {code}")).clicked() {
+            if button(ui, true, "×").on_hover_text(format!("Remove {name}")).clicked() {
                 remove = Some(i);
             }
             ui.add_space(8.0);
@@ -96,7 +98,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
     let figures = [
         ("Your ping", s.ping.map_or("-".into(), |p| format!("{p} ms"))),
         ("Players", s.players.len().to_string()),
-        (code, s.room.clone()),
+        (code, app.shown(&s.room).into_owned()),
         ("Game mode", s.mode.clone()),
     ];
     stats(ui, &figures);
@@ -115,6 +117,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
             if i > 0 {
                 divider(ui);
             }
+            let player = &Player { name: app.shown(&player.name).into_owned(), ..player.clone() };
             let level = app.voices.get(&player.actor).copied().unwrap_or(0.0);
             action = ui.push_id(player.actor, |ui| player_row(ui, player, level, can_mute, can_report)).inner.or(action.take());
         }

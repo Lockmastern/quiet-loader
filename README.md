@@ -2,7 +2,7 @@
 
 A utility menu for Gorilla Tag (Windows, Steam or Meta) that runs in its own window. It finds
 running Mono processes, loads a small agent into the game, and controls it from outside.
-Nothing is drawn in the game and nothing is written to the game folder.
+The same menu also opens inside the game. Nothing is written to the game folder.
 
 ## Use
 
@@ -11,9 +11,23 @@ Nothing is drawn in the game and nothing is written to the game folder.
 3. Closing the window leaves your settings active. Opening it again reconnects by itself.
 4. **Unload** on the Log tab puts back every setting the menu changed.
 
+## In-game menu
+
+Press **Y** (controller or keyboard) to open or close the same window inside the game. Quiet Loader has to stay
+open, but it can be minimized. Only you can see the menu.
+
+| | VR | Monitor |
+|---|---|---|
+| Point | A ray from your right index finger | Mouse |
+| Click, drag sliders | Right trigger | Left mouse button |
+| Scroll | Stick up or down | Mouse wheel |
+| Type a room code | Small keyboard below the menu, shown when you click the text box | Same |
+
+The X closes only the menu in the game. While it is open, buttons do not trigger modules. You can turn it off on the Misc tab.
+
 It does not need BepInEx or any other mod loader, and it also works next to them.
 
-The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory. It plays a
+The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory, and a few MB more while the in-game menu is open. It plays a
 sound when it starts and when you switch tabs, using the first one it finds:
 
 1. Your own `sounds\startup.wav` and `sounds\tab.wav`, in a `sounds` folder next to the exe.
@@ -23,12 +37,12 @@ sound when it starts and when you switch tabs, using the first one it finds:
 | Tab | What it does |
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
-| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, and join and leave messages |
-| Movement | Speed boost, gravity, fly, go through walls while flying, platforms, disable tag freeze |
-| Visual | Time of day, weather, no fog, no particles, black and white, names above players, ESP (box, skeleton or chams), lines to players |
-| Advantage | Nothing yet |
-| Stealth | Clean Traces and Self Destruct, see below |
-| Misc | Controller vibration |
+| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players |
+| Movement | Speed boost, gravity, slow fall, fly, go through walls while flying, swim in air, jetpack, dash, grappling hook, checkpoint, platforms, wall walk, surface grip, long arms, disable tag freeze |
+| Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, crosshair, readout (FPS, ping, speed, clock), hand trails |
+| Advantage | Tag reach, show tag reach, tagger alarm, nearest player line, players left |
+| Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
+| Misc | In-game menu, always on top, controller vibration, music volume, break reminder, controller battery warning |
 | Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
@@ -38,11 +52,26 @@ Unload it stays unloaded until the game restarts or you press Load.
 same, then deletes `startup.wav` and `tab.wav` in the `sounds` folder and the exe itself. Both remove only
 Quiet Loader's own files. Records kept by Windows or the game stay.
 
+**Panic key** (F8) switches every module off and minimizes the window. **Streamer mode** hides player names and room
+codes in the window and in the in-game menu. Both only change what is on your own screen.
+
+### Buttons
+
+| Module | VR | Monitor |
+|---|---|---|
+| Fly | Hold A | WASD, Space, Ctrl, arrows to turn |
+| Jetpack | Hold X | Hold Space |
+| Dash | B | F |
+| Grappling hook | Hold right trigger | Hold right mouse button |
+| Wall walk | Hold left grip | Hold G |
+| Platforms | Hold either grip | |
+| Checkpoint | Hold left trigger to save, tap to return | R saves, T returns |
+
 ## Limits
 
 - **Account risk:** mods can be against the game's rules. Quiet Loader does not hide from or
   interfere with the game's reporting.
-- **Movement, ESP and lines to players** work while you are alone, in private rooms and in modded rooms. In normal
+- **Movement, Advantage, ESP, distance and lines to players** work while you are alone, in private rooms and in modded rooms. In normal
   public rooms they pause, because the other players did not agree to play with mods.
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot

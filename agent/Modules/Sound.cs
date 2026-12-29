@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -53,5 +54,41 @@ namespace QuietAgent.Modules
         public override void Apply(float value) =>
             Loudness.SetBackground(Application.isFocused || XRSettings.isDeviceActive ? 1 : 0);
         public override void Undo() => Loudness.SetBackground(1);
+    }
+
+    public sealed class MusicVolume : Module
+    {
+        public override string Id => "music_volume";
+        public override string Name => "Music volume";
+        public override string About => "Only the game's music";
+        public override Category Category => Category.Misc;
+        public override string Group => "Sound";
+        public override float Max => 100;
+        public override float Step => 5;
+        public override float Default => 0;
+        public override string Suffix => "%";
+        readonly HashSet<MusicSource> changed = new HashSet<MusicSource>();
+        float next;
+        float last = -1;
+
+        public override void Apply(float value)
+        {
+            // New music only comes with a new area.
+            if (value == last && Time.unscaledTime < next) return;
+            (last, next) = (value, Time.unscaledTime + 1);
+            foreach (var source in Object.FindObjectsByType<MusicSource>(FindObjectsSortMode.None))
+            {
+                source.SetVolumeOverride(source.DefaultVolume * value / 100);
+                changed.Add(source);
+            }
+        }
+
+        public override void Undo()
+        {
+            foreach (var source in changed)
+                if (source != null) source.UnsetVolumeOverride();
+            changed.Clear();
+            last = -1;
+        }
     }
 }

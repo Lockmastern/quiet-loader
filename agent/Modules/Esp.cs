@@ -20,7 +20,7 @@ namespace QuietAgent.Modules
         public override string Id => "esp";
         public override string Name => "ESP";
         public override string About => "Players through walls. Orange is tagged, green is not";
-        public override string[] Choices => new[] { "Box", "Skeleton", "Chams" };
+        public override string[] Choices => new[] { "Box", "Skeleton", "Chams", "Hitbox" };
 
         static readonly string[][] Limbs =
         {
@@ -30,6 +30,7 @@ namespace QuietAgent.Modules
         };
 
         readonly Draw.Lines lines = new Draw.Lines();
+        readonly Draw.Shapes fills = new Draw.Shapes(PrimitiveType.Quad);
         readonly Dictionary<VRRig, Transform[][]> skeletons = new Dictionary<VRRig, Transform[][]>();
         readonly Dictionary<VRRig, Cham> chams = new Dictionary<VRRig, Cham>();
         readonly HashSet<VRRig> seen = new HashSet<VRRig>();
@@ -46,11 +47,12 @@ namespace QuietAgent.Modules
             int type = Mathf.RoundToInt(value);
             seen.Clear();
             lines.Begin();
-            var camera = Camera.main;
+            fills.Begin();
+            var camera = Draw.View();
             if (camera != null)
                 foreach (var rig in Draw.OtherPlayers())
                 {
-                    if (type == 0) Box(rig, camera.transform);
+                    if (type == 0 || type == 3) Box(rig, camera.transform, type == 3);
                     else if (type == 1) Skeleton(rig, camera.transform);
                     else
                     {
@@ -59,19 +61,24 @@ namespace QuietAgent.Modules
                     }
                 }
             lines.End();
+            fills.End();
             // Players who left, or all of them after a change of type.
             foreach (var rig in chams.Keys.Where(r => !seen.Contains(r)).ToList()) Remove(rig);
         }
 
         static float Width(Transform camera, Vector3 at) => 0.004f * Mathf.Max(1, Vector3.Distance(camera.position, at));
 
-        void Box(VRRig rig, Transform camera)
+        void Box(VRRig rig, Transform camera, bool filled)
         {
             var middle = rig.transform.position;
             var right = Vector3.Cross(Vector3.up, camera.position - middle).normalized * 0.35f * rig.scaleFactor;
             var up = Vector3.up * 0.5f * rig.scaleFactor;
             lines.Add(ColorOf(rig), Width(camera, middle), true,
                 middle - right - up, middle - right + up, middle + right + up, middle + right - up);
+            if (!filled || right == Vector3.zero) return;
+            var color = ColorOf(rig);
+            color.a = 0.35f;
+            fills.Add(color, middle, Quaternion.LookRotation(Vector3.Cross(right, up)), new Vector3(right.magnitude * 2, up.magnitude * 2, 1));
         }
 
         void Skeleton(VRRig rig, Transform camera)
@@ -149,6 +156,7 @@ namespace QuietAgent.Modules
         public override void Undo()
         {
             lines.Clear();
+            fills.Clear();
             skeletons.Clear();
             foreach (var rig in chams.Keys.ToList()) Remove(rig);
             foreach (var mesh in plain.Values)
@@ -158,6 +166,30 @@ namespace QuietAgent.Modules
             if (untagged != null) Object.Destroy(untagged);
             tagged = untagged = null;
         }
+    }
+
+    public sealed class EspDistance : EspModule
+    {
+        public override string Id => "esp_distance";
+        public override string Name => "Distance";
+        public override string About => "How many meters away each player is, through walls";
+        readonly Draw.Labels labels = new Draw.Labels(true);
+
+        public override void EveryFrame(float value)
+        {
+            var camera = Draw.View();
+            var player = GTPlayer.Instance;
+            if (camera == null || player == null) return;
+            labels.Begin();
+            foreach (var rig in Draw.OtherPlayers())
+            {
+                float distance = Vector3.Distance(player.headCollider.transform.position, rig.transform.position);
+                labels.Add(rig, Mathf.RoundToInt(distance) + " m", -0.65f, ColorOf(rig), camera.transform);
+            }
+            labels.End();
+        }
+
+        public override void Undo() => labels.Clear();
     }
 
     public sealed class Tracers : EspModule

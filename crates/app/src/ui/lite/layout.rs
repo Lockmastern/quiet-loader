@@ -23,7 +23,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         window::buttons(ui);
         ui.allocate_ui_with_layout(vec2(300.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
-            ui.add(Image::new(&app.logo).fit_to_exact_size(vec2(16.0, 16.0)));
+            ui.add(Image::new(&super::logo_texture(ui.ctx())).fit_to_exact_size(vec2(16.0, 16.0)));
             let name = RichText::new("Quiet Loader").font(semibold(13.0)).color(Color32::WHITE);
             ui.add(Label::new(name).selectable(false));
         });

@@ -12,7 +12,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         caption(ui, "Activity");
         if button(ui, true, "Copy").clicked() {
-            let text: String = app.log.iter().map(|l| format!("{:8.1}  {}\n", l.at.as_secs_f32(), l.text)).collect();
+            let text: String = app.log.iter().map(|l| format!("{:8.1}  {}\n", l.at.as_secs_f32(), app.shown(&l.text))).collect();
             ui.ctx().copy_text(text);
         }
     });
@@ -26,7 +26,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         for line in app.log.iter().rev() {
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new(format!("{:7.1}", line.at.as_secs_f32())).monospace().color(TEXT_DIM));
-                let text = RichText::new(&line.text).color(if line.error { ERROR } else { TEXT });
+                let text = RichText::new(app.shown(&line.text)).color(if line.error { ERROR } else { TEXT });
                 ui.add(Label::new(text).wrap());
             });
         }
