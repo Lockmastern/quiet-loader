@@ -46,7 +46,6 @@ namespace QuietAgent.Features
         {
             var network = NetworkSystem.Instance;
             if (network == null || !network.InRoom) return "You are not in a room";
-            if (!network.SessionIsPrivate) return "Only in private rooms";
             if (!network.IsMasterClient) return "You are not the master of this room" +
                 (network.MasterClient != null ? ". " + network.MasterClient.NickName + " is" : "");
             return null;
