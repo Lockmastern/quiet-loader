@@ -15,7 +15,7 @@ namespace QuietAgent
     /// </summary>
     public sealed class Pipes
     {
-        const int MaxLine = 64 * 1024;
+        const int MaxLine = 1024 * 1024; // A notification sound is about 180 KB.
         const int MaxQueued = 256;
 
         readonly ConcurrentQueue<string> incoming = new ConcurrentQueue<string>();

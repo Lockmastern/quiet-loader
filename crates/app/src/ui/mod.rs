@@ -1,6 +1,8 @@
 //! The window. Each tab has its own file, and `glass` and `lite` hold the two looks.
 mod audio;
+mod computer;
 mod dashboard;
+mod info;
 #[path = "lite/sound.rs"]
 pub mod sound;
 #[cfg_attr(feature = "lite", path = "lite/layout.rs")]
@@ -39,9 +41,10 @@ pub use layout::show;
 pub use theme::apply as style;
 pub use window::draw_for_game;
 
-const TABS: [(Tab, &str, &str); 10] = [
+const TABS: [(Tab, &str, &str); 12] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
     (Tab::Room, "Room", icons::PEOPLE),
+    (Tab::Info, "Info", icons::SEARCH),
     (Tab::Movement, "Movement", icons::WALK),
     (Tab::Visuals, "Visual", icons::SUN),
     (Tab::Advantage, "Advantage", icons::BOLT),
@@ -50,6 +53,8 @@ const TABS: [(Tab, &str, &str); 10] = [
     (Tab::Stealth, "Stealth", icons::HIDDEN),
     (Tab::Misc, "Misc", icons::PUZZLE),
     (Tab::Log, "Log", icons::DOCUMENT),
+    // Drawn against the right edge by the tab bar, on its own.
+    (Tab::Computer, "Computer", icons::MONITOR),
 ];
 
 /// The size and RGBA pixels of a built-in picture.
@@ -124,9 +129,11 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),
+        Tab::Info => info::show(app, ui),
         Tab::Advantage => modules::page(app, ui, Category::Advantage),
         Tab::Master => master::show(app, ui),
         Tab::Fun => modules::page(app, ui, Category::Fun),
+        Tab::Computer => computer::show(app, ui),
     }
 }
 

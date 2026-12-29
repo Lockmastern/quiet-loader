@@ -25,6 +25,8 @@ pub mod icons {
     pub const EMOJI: &str = "\u{E76E}";
     pub const CHECK: &str = "\u{E73E}";
     pub const WARNING: &str = "\u{E7BA}";
+    pub const SEARCH: &str = "\u{E721}";
+    pub const MONITOR: &str = "\u{E7F4}";
 }
 
 pub fn icon(text: &str, size: f32, color: Color32) -> Label {

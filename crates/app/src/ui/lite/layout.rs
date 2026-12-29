@@ -3,7 +3,7 @@ use super::parts::{button_edge, focus, raised};
 use super::theme::*;
 use super::widgets::status_dot;
 use super::{notice, page_body, sound, status_text, window, TABS};
-use crate::app::App;
+use crate::app::{App, Tab};
 use egui::{containers::scroll_area::ScrollSource, *};
 
 /// Nothing is drawn left of the page.
@@ -111,6 +111,9 @@ fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
     const ICON_WIDTH: f32 = 36.0;
     const GAP: f32 = 6.0;
     let font = TextStyle::Body.resolve(ui.style());
+    // The Computer tab sits on its own against the right edge, clear of the scroll buttons in-game.
+    let reserved = if window::in_game(ui) { 2.0 * (44.0 + 4.0) + 6.0 } else { 2.0 };
+    let right_edge = ui.max_rect().right() - reserved;
     let mut left = at.x;
     for (tab, name, symbol) in TABS {
         let icon = ui.painter().layout_no_wrap(symbol.to_owned(), icon_font(16.0), look().text);
@@ -118,8 +121,14 @@ fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
         let id = Id::unique(("tab", name));
         let open = ui.ctx().animate_bool_with_time(id, app.tab == tab, 0.12);
         let width = (ICON_WIDTH + open * (text.size().x + 8.0)).round();
-        let place = Rect::from_min_size(pos2(left, at.y + 2.0), vec2(width, TAB_HEIGHT - 4.0));
-        left += width + GAP;
+        let place = if tab == Tab::Computer {
+            // Grows to the left as it opens, so it stays pinned to the right.
+            Rect::from_min_size(pos2(right_edge - width, at.y + 2.0), vec2(width, TAB_HEIGHT - 4.0))
+        } else {
+            let p = Rect::from_min_size(pos2(left, at.y + 2.0), vec2(width, TAB_HEIGHT - 4.0));
+            left += width + GAP;
+            p
+        };
         let selected = app.tab == tab;
         let mut response = ui.interact(place, id, Sense::click());
         response.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, name));

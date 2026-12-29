@@ -49,22 +49,26 @@ theme under a name, as many as you like.
 
 **Sounds.** Misc > Sounds has a volume for startup, tabs, clicks and notifications. The first file found is played:
 
-1. Your own `sounds\startup.wav`, `sounds\tab.wav` and `sounds\click.wav`, in a `sounds` folder next to the exe.
-2. For clicks, `crates/app/assets/local/click.wav`, if it was there when the program was built. It is not in this repository.
-3. Sounds that Windows has in `C:\Windows\Media`, such as the XP print and ding sounds.
+1. The file picked for it under "Your own sounds". Put audio files of any common format in the `sounds` folder next to the exe
+   (the page opens it). The one for notifications plays in the game, for up to 3 seconds.
+2. `sounds\startup.wav`, `sounds\tab.wav` and `sounds\click.wav`.
+3. For clicks, `crates/app/assets/local/click.wav`, if it was there when the program was built. It is not in this repository.
+4. Sounds that Windows has in `C:\Windows\Media`, such as the XP print and ding sounds.
 
 | Tab | What it does |
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps |
 | Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
-| Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
-| Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance |
-| Master | Host of a private room only: make a player "it" or infect/cure them, new round, freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
-| Fun | Punch launch, rocket jump, griddy |
+| Info | Every player with their color. Get ID shows and copies a player's ID, Get all IDs writes them to `Documents\Quiet Loader\player-ids.txt`, Check and Check all look for signs of mods |
+| Visual | Your gorilla's color, time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
+| Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance, tag gun |
+| Master | Host of a room only: make a player "it" or infect/cure them, new round, tag everyone (private rooms only), freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
+| Fun | Punch launch, rocket jump, griddy, ghost monke |
 | Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
 | Misc | Configs, themes, sound volumes, soundboard and music player (to any output device), in-game menu, always on top, start minimized, notifications, controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
 | Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
+| Computer | On its own at the right: the screen of the computer in the game, and a keyboard that presses its keys |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
 Unload it stays unloaded until the game restarts or you press Load.
@@ -101,10 +105,12 @@ Web swing takes the triggers from the grappling hook and the checkpoint. Pull mo
 - **Account risk:** mods can be against the game's rules. Quiet Loader does not hide from or
   interfere with the game's reporting.
 - **Speed** is visible to others, and the game checks for unusual speed. A high speed limit is a risk to your account.
-- **Movement, Advantage, Fun and everything under ESP** work while you are alone, in private rooms and in modded rooms. In normal
-  public rooms they pause, because the other players did not agree to play with mods.
-- **The Master tab** works only when you are the host of a *private* room (a modded public room is not enough), because it
-  changes the game for everyone. It uses the game's own host controls and puts everything back when you unload.
+- **Modules work in every room**, normal public ones included. The tag gun is the exception: it works only while you are alone, in
+  private rooms and in modded rooms.
+- **The Master tab** works when you are the host of a room, and changes the game for everyone in it. Tag everyone works only
+  in private rooms. The tab uses the game's own host controls and puts everything back when you unload.
+- **The mod check** reads what the game already shares: network properties, cosmetics and one known event. It misses mods that
+  do not show themselves, and a finding is not proof. It also marks you as running a checker, which others in the room can read.
 - **The soundboard and music player** play on your computer, through the output device you pick on Misc > Audio. Point it at a
   virtual audio cable set as the game's microphone to let friends hear it; otherwise only you do.
 - **Mute and volume** change only what you hear, until you leave the room.

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System;
 using System.Linq;
 using GorillaLocomotion;
@@ -150,6 +151,54 @@ namespace QuietAgent.Modules
             owner = null;
             arms[0] = arms[1] = null;
             phase = 0;
+        }
+    }
+
+    /// <summary>
+    /// Holds your gorilla where it was for everyone else, while you keep moving. The game poses your
+    /// rig in VRRig.PostTick and sends that pose to others, so this takes the rig off that list.
+    /// </summary>
+    public sealed class GhostMonke : FunModule
+    {
+        public override string Id => "ghost_monke";
+        public override string Name => "Ghost monke";
+        public override string About => "Freezes your gorilla in place for everyone while you move away";
+        public override string Group => "Showing off";
+        public override bool Restricted => true;
+
+        const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        static MethodInfo add, remove;
+        VRRig rig;
+        Vector3 position;
+        Quaternion rotation;
+
+        public override void Probe()
+        {
+            var ticks = typeof(VRRig).Assembly.GetType("TickSystem`1", true).MakeGenericType(typeof(object));
+            add = ticks.GetMethod("AddPostTickCallback", Static) ?? throw new MissingMethodException("TickSystem", "AddPostTickCallback");
+            remove = ticks.GetMethod("RemovePostTickCallback", Static) ?? throw new MissingMethodException("TickSystem", "RemovePostTickCallback");
+        }
+
+        public override void EveryLateFrame(float value)
+        {
+            var current = GorillaTagger.Instance != null ? GorillaTagger.Instance.offlineVRRig : null;
+            if (current == null) { rig = null; return; }
+            if (rig != current)
+            {
+                rig = current;
+                position = rig.transform.position;
+                rotation = rig.transform.rotation;
+                remove.Invoke(null, new object[] { rig });
+            }
+            // In case the rig hangs under something that moves with you.
+            rig.transform.SetPositionAndRotation(position, rotation);
+        }
+
+        public override void Undo()
+        {
+            // A disabled rig puts itself back on the list when the game enables it.
+            if (rig != null && rig.isActiveAndEnabled) add.Invoke(null, new object[] { rig });
+            rig = null;
         }
     }
 }

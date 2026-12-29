@@ -17,7 +17,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::Media::MediaFoundation::{
     MFCreateMediaType, MFCreateSourceReaderFromURL, MFShutdown, MFStartup, IMFSourceReader, MFAudioFormat_PCM,
-    MFMediaType_Audio, MFSTARTUP_LITE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE,
+    MFMediaType_Audio, MFSTARTUP_LITE, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE,
     MF_MT_SUBTYPE, MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_VERSION,
 };
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
@@ -30,6 +30,30 @@ pub struct Status {
     pub paused: bool,
 }
 
+/// Decoded audio: interleaved 16-bit little-endian samples, with its rate and channel count.
+pub struct Decoded {
+    pub pcm: Vec<u8>,
+    pub rate: u32,
+    pub channels: u16,
+}
+
+impl Decoded {
+    /// The first `seconds` as 16-bit little-endian samples of one channel, at about 22 kHz or the
+    /// file's own rate if that is lower. Returns them with their rate.
+    pub fn mono(&self, seconds: u32) -> (Vec<u8>, u32) {
+        let channels = self.channels.max(1) as usize;
+        // Every `step` frames become one sample.
+        let step = (self.rate / 22_050).max(1) as usize;
+        let rate = self.rate / step as u32;
+        let samples = self.pcm.as_chunks::<2>().0.chunks_exact(channels * step);
+        let average = |chunk: &[[u8; 2]]| {
+            let sum: i32 = chunk.iter().map(|s| i32::from(i16::from_le_bytes(*s))).sum();
+            ((sum / chunk.len() as i32) as i16).to_le_bytes()
+        };
+        (samples.take((rate * seconds) as usize).flat_map(average).collect(), rate)
+    }
+}
+
 enum Cmd {
     Device(Option<String>),
     Volume(f32),
@@ -37,6 +61,8 @@ enum Cmd {
     Clip(PathBuf, f32),
     /// Play these in order (music).
     Folder(Vec<PathBuf>, f32),
+    /// Decode a file (for a custom sound) and reply with it, at most `usize` bytes.
+    Decode(PathBuf, usize, Sender<Option<Decoded>>),
     Pause,
     Next,
     Stop,
@@ -73,6 +99,13 @@ pub fn set_volume(volume: f32) {
 }
 pub fn play_clip(path: PathBuf, volume: f32) {
     let _ = engine().tx.send(Cmd::Clip(path, volume));
+}
+/// Decode a sound file off the UI thread. The reply carries the samples, or `None` if it failed.
+/// `max_bytes` caps how much is kept, so a huge file cannot fill memory.
+pub fn decode_file(path: PathBuf, max_bytes: usize) -> Receiver<Option<Decoded>> {
+    let (tx, rx) = channel();
+    let _ = engine().tx.send(Cmd::Decode(path, max_bytes, tx));
+    rx
 }
 pub fn play_folder(paths: Vec<PathBuf>, volume: f32) {
     let _ = engine().tx.send(Cmd::Folder(paths, volume));
@@ -169,6 +202,17 @@ impl Worker {
                 self.queue = paths;
                 self.index = 0;
             }
+            Cmd::Decode(path, max, reply) => {
+                // Media Foundation is already started on this thread, so decode here.
+                let decoded = unsafe { decode(&path) }.map(|(mut pcm, rate, channels)| {
+                    if pcm.len() > max {
+                        let frame = channels.max(1) as usize * 2;
+                        pcm.truncate(max - max % frame);
+                    }
+                    Decoded { pcm, rate, channels }
+                });
+                let _ = reply.send(decoded);
+            }
             Cmd::Next => self.index += 1,
             Cmd::Stop => {
                 self.queue.clear();
@@ -234,6 +278,7 @@ impl Worker {
                         reason = End::Stop;
                         break;
                     }
+                    Ok(cmd @ Cmd::Decode(..)) => self.apply(cmd),
                     Ok(cmd @ (Cmd::Clip(..) | Cmd::Folder(..))) => {
                         self.apply(cmd);
                         reason = End::Replaced;
@@ -286,6 +331,18 @@ fn scale(mut pcm: Vec<u8>, volume: f32) -> Vec<u8> {
     pcm
 }
 
+/// Keeps the two highest bytes of every sample. 8-bit samples have no sign and are widened.
+fn to_16_bit(pcm: Vec<u8>, bits: u32) -> Vec<u8> {
+    match bits {
+        8 => pcm.into_iter().flat_map(|s| ((i16::from(s) - 128) << 8).to_le_bytes()).collect(),
+        24 | 32 => {
+            let size = bits as usize / 8;
+            pcm.chunks_exact(size).flat_map(|s| [s[size - 2], s[size - 1]]).collect()
+        }
+        _ => pcm,
+    }
+}
+
 /// Decodes any Media-Foundation-supported file to interleaved 16-bit PCM. Returns the samples, the
 /// sample rate and the channel count.
 unsafe fn decode(path: &Path) -> Option<(Vec<u8>, u32, u16)> {
@@ -323,5 +380,49 @@ unsafe fn decode(path: &Path) -> Option<(Vec<u8>, u32, u16)> {
             break;
         }
     }
+    // The reader keeps the file's own sample size.
+    let bits = actual.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE).unwrap_or(16);
+    let out = to_16_bit(out, bits);
     (!out.is_empty()).then_some((out, rate, channels))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_become_16_bit_samples() {
+        // A tenth of a second at 44.1 kHz, as 8, 16 and 24 bit mono WAV files.
+        for bytes in [1u16, 2, 3] {
+            let data = vec![if bytes == 1 { 128u8 } else { 0 }; 4410 * bytes as usize];
+            let mut wav = b"RIFF".to_vec();
+            wav.extend((36 + data.len() as u32).to_le_bytes());
+            wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+            wav.extend(44_100u32.to_le_bytes());
+            wav.extend((44_100 * u32::from(bytes)).to_le_bytes());
+            wav.extend(bytes.to_le_bytes());
+            wav.extend((bytes * 8).to_le_bytes());
+            wav.extend(b"data");
+            wav.extend((data.len() as u32).to_le_bytes());
+            wav.extend(data);
+            let file = std::env::temp_dir().join(format!("quiet-loader-{}-{bytes}.wav", std::process::id()));
+            std::fs::write(&file, wav).unwrap();
+            let sound = decode_file(file.clone(), 1 << 20).recv().unwrap().expect("a readable file");
+            std::fs::remove_file(file).unwrap();
+            assert_eq!((sound.pcm.len(), sound.rate, sound.channels), (4410 * 2, 44_100, 1), "{bytes} bytes");
+            assert!(sound.pcm.iter().all(|b| *b == 0), "silence stays silent");
+        }
+        assert!(decode_file("no such file.mp3".into(), 100).recv().unwrap().is_none());
+    }
+
+    #[test]
+    fn sounds_for_the_game_are_short_and_mono() {
+        // Two seconds of stereo, where the channels average to 200.
+        let pcm: Vec<u8> = [100i16, 300].map(i16::to_le_bytes).concat().repeat(44_100 * 2);
+        let sound = Decoded { pcm, rate: 44_100, channels: 2 };
+        let (mono, rate) = sound.mono(1);
+        assert_eq!((mono.len(), rate), (22_050 * 2, 22_050));
+        assert!(mono.as_chunks::<2>().0.iter().all(|s| i16::from_le_bytes(*s) == 200));
+        assert!(Decoded { pcm: vec![1], rate: 8000, channels: 1 }.mono(3).0.is_empty());
+    }
 }

@@ -42,6 +42,9 @@ pub struct Settings {
     pub startup_volume: f32,
     pub tab_volume: f32,
     pub click_volume: f32,
+    /// A chosen file in the `sounds` folder for each slot: startup, tabs, clicks, notifications.
+    /// `None` keeps the built-in sound. The notification one is also sent to the game.
+    pub sound_files: [Option<String>; 4],
     /// The stick scrolls the menu in the game.
     pub stick_scroll: bool,
     /// How far the stick has to move first, up to 1.
@@ -95,6 +98,7 @@ impl Default for Settings {
             startup_volume: 1.0,
             tab_volume: 1.0,
             click_volume: 0.7,
+            sound_files: [None, None, None, None],
             stick_scroll: true,
             dead_zone: 0.35,
             menu_size: 1.0,
@@ -261,6 +265,7 @@ mod tests {
         std::fs::write(&path, r#"{"fps_cap":60}"#).unwrap();
         assert_eq!(load(&path), Settings { fps_cap: Some(60), ..Default::default() });
         assert!(load(&path).game_menu && !load(&path).panic_key, "files from before 0.1.9");
+        assert_eq!(load(&path).sound_files, [None, None, None, None], "no custom sounds in old files");
         let old = load(&path);
         assert!(old.notices && !old.start_minimized && old.configs.is_empty(), "files from before 0.2.0");
         let presets = r#"{"notice_sound":true,"presets":[null,{"fps_cap":90,"modules":{"fly":10.0}},null]}"#;

@@ -88,6 +88,20 @@ pub enum Command {
     /// `None` gives the game its own time back.
     MasterTime { value: Option<i32> },
     MasterWeather { value: Weather },
+    /// Tag everyone at once (master of a private room only).
+    MasterTagAll,
+    /// Run the mod checks on one player; results come back as `Checked`.
+    Check { actor: i32 },
+    /// Run the mod checks on everyone in the room.
+    CheckAll,
+    /// The sound the game plays for a notification. `pcm` is base64 16-bit little-endian mono
+    /// samples at `rate` Hz; `None` restores the built-in chime.
+    NotificationSound { pcm: Option<String>, rate: u32 },
+    /// A key pressed on the virtual computer: "a".."z", "0".."9", ".", ",", "up"/"down"/"left"/
+    /// "right", "option1".."option4", "enter" or "delete". The game has no key for the rest.
+    ComputerKey { key: String },
+    /// Change the player's gorilla colour. Each channel is 0..1; the game saves and networks it.
+    SetColor { r: f32, g: f32, b: f32 },
     /// A card in the user's view. `corner`: top right, top left, bottom right, bottom left.
     Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, volume: f32 },
     Unload,
@@ -134,6 +148,8 @@ pub struct Player {
     pub volume: Option<f32>,
     /// Reasons already sent for this player in this room.
     pub reported: Vec<ReportReason>,
+    /// The player's game user id. `None` until the Info tab asks the agent to include it.
+    pub user_id: Option<String>,
 }
 
 /// The tab that lists a module.
@@ -201,6 +217,22 @@ pub struct State {
     pub features: Vec<Feature>,
     pub modules: Vec<Module>,
     pub master: Master,
+    pub computer: Computer,
+}
+
+/// A mirror of the in-game computer, for the virtual computer tab.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Computer {
+    /// Whether the agent could read the computer at all.
+    pub present: bool,
+    /// The screen, one string per line.
+    pub lines: Vec<String>,
+    /// The function (option) the computer is showing.
+    pub function: String,
+    /// The player's current gorilla colour as [r, g, b] in 0..1, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<[f32; 3]>,
 }
 
 /// What the user can do as master of the room.
@@ -236,7 +268,18 @@ pub enum Message {
     Pointer { at: Option<(f32, f32)>, down: bool, #[serde(default)] scroll: f32 },
     Result { id: u64, ok: bool, #[serde(default)] message: Option<String> },
     Log { level: String, message: String },
+    /// Mod-check results for one player, in reply to `Check`/`CheckAll`.
+    Checked { actor: i32, findings: Vec<Finding> },
     Bye,
+}
+
+/// One thing the mod checker found on a player.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Finding {
+    pub name: String,
+    /// A known, allowed mod (green) rather than a cheat menu (red).
+    pub legal: bool,
 }
 
 /// Room codes as the in-game computer accepts them: letters and digits, up to 12.
@@ -294,6 +337,32 @@ mod tests {
         assert_eq!(s.master.infected, [4, 7]);
         let bare: Message = serde_json::from_str(r#"{"type":"state"}"#).unwrap();
         assert!(matches!(bare, Message::State(s) if !s.master.tag_game && s.master.infected.is_empty()));
+    }
+
+    #[test]
+    fn checker_and_computer_wire() {
+        let line = serde_json::to_string(&Envelope { id: 1, command: Command::Check { actor: 9 } }).unwrap();
+        assert_eq!(line, r#"{"id":1,"cmd":"check","actor":9}"#);
+        let line = serde_json::to_string(&Envelope { id: 2, command: Command::MasterTagAll }).unwrap();
+        assert_eq!(line, r#"{"id":2,"cmd":"master_tag_all"}"#);
+        let line = serde_json::to_string(&Envelope { id: 3, command: Command::ComputerKey { key: "option1".into() } }).unwrap();
+        assert_eq!(line, r#"{"id":3,"cmd":"computer_key","key":"option1"}"#);
+        let line = serde_json::to_string(&Envelope { id: 4, command: Command::NotificationSound { pcm: None, rate: 22050 } }).unwrap();
+        assert_eq!(line, r#"{"id":4,"cmd":"notification_sound","pcm":null,"rate":22050}"#);
+        let line = serde_json::to_string(&Envelope { id: 5, command: Command::SetColor { r: 1.0, g: 0.0, b: 0.5 } }).unwrap();
+        assert_eq!(line, r#"{"id":5,"cmd":"set_color","r":1.0,"g":0.0,"b":0.5}"#);
+        // Checked message and findings parse.
+        let m: Message = serde_json::from_str(r#"{"type":"checked","actor":5,"findings":[{"name":"VOID","legal":false},{"name":"Bark"}]}"#).unwrap();
+        let Message::Checked { actor, findings } = m else { panic!() };
+        assert_eq!(actor, 5);
+        assert_eq!(findings, [Finding { name: "VOID".into(), legal: false }, Finding { name: "Bark".into(), legal: false }]);
+        // Player user_id and the computer mirror parse, and are optional for old agents.
+        let p: Player = serde_json::from_str(r#"{"actor":3,"user_id":"ABC123"}"#).unwrap();
+        assert_eq!(p.user_id.as_deref(), Some("ABC123"));
+        assert_eq!(Player::default().user_id, None);
+        let m: Message = serde_json::from_str(r#"{"type":"state","computer":{"present":true,"lines":["ROOM","ABCD"],"function":"room","color":[1.0,0.5,0.0]}}"#).unwrap();
+        assert!(matches!(&m, Message::State(s) if s.computer.present && s.computer.lines == ["ROOM", "ABCD"] && s.computer.color == Some([1.0, 0.5, 0.0])));
+        assert!(matches!(serde_json::from_str::<Message>(r#"{"type":"state"}"#).unwrap(), Message::State(s) if !s.computer.present));
     }
 
     #[test]

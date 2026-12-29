@@ -43,6 +43,7 @@ namespace QuietAgent.Features
                     ["name"] = p.SanitizedNickName ?? "",
                     ["local"] = p.IsLocal,
                     ["host"] = p.IsMasterClient,
+                    ["user_id"] = network.GetUserID(p),
                 }));
         }
 

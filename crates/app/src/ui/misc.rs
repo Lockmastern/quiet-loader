@@ -1,7 +1,7 @@
 //! The Misc tab: Quiet Loader's own pages, then the modules.
 use super::theme::*;
 use super::visuals::{self, pick};
-use super::widgets::{button_edge, caption, card, divider, pressed, row, slider, toggle};
+use super::widgets::{button, button_edge, caption, card, divider, footnote, pressed, row, slider, toggle};
 use super::{audio, configs, looks, modules, sound};
 use crate::app::{App, Status};
 use egui::{Button, Response, RichText, Ui};
@@ -102,6 +102,38 @@ fn sounds(app: &mut App, ui: &mut Ui) {
         let about = "Played by the game, with each one";
         toast = visuals::finished(&percent(ui, "Notifications", about, &mut s.notice_volume, 0.0..=100.0));
     });
+    ui.add_space(12.0);
+    caption(ui, "Your own sounds");
+    let files = sound::list_files();
+    card(ui, |ui| {
+        for (slot, name) in ["Startup", "Tabs", "Clicks", "Notifications"].into_iter().enumerate() {
+            let chosen = &mut app.settings.sound_files[slot];
+            let mut entries = vec![(None, "Default".to_owned())];
+            entries.extend(files.iter().enumerate().map(|(i, file)| (Some(i), file.clone())));
+            // A file that is gone keeps its name, so it works again once it is back.
+            let current = chosen.as_ref().map(|c| files.iter().position(|f| f == c).unwrap_or(usize::MAX));
+            if let (Some(usize::MAX), Some(gone)) = (current, &chosen) {
+                entries.push((Some(usize::MAX), format!("{gone} (missing)")));
+            }
+            if let Some(new) = row(ui, name, "", |ui| pick(ui, name, current, entries)) {
+                if new != Some(usize::MAX) {
+                    *chosen = new.map(|i| files[i].clone());
+                }
+            }
+            divider(ui);
+        }
+        row(ui, "Sounds folder", "Put any audio files here, then pick them above", |ui| {
+            if button(ui, true, "Open").clicked() {
+                let folder = sound::sounds_dir();
+                let opened = std::fs::create_dir_all(&folder)
+                    .and_then(|()| std::process::Command::new("explorer").arg(&folder).spawn());
+                if let Err(e) = opened {
+                    app.notify(true, format!("Could not open the sounds folder: {e}"));
+                }
+            }
+        });
+    });
+    footnote(ui, "Notifications use the first 3 seconds, and only you hear them. The others use the first 10.");
     if let Some(sound) = hear {
         sound::set_volumes(&app.settings);
         sound();

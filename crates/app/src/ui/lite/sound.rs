@@ -14,15 +14,67 @@ struct Player {
     volumes: [f32; 3],
     /// Every sound as it is on disk, read when first needed.
     files: [Option<Vec<u8>>; 3],
+    /// A sound chosen by the user, as a ready-to-play WAV, when one is set for the slot.
+    custom: [Option<Vec<u8>>; 3],
     /// Windows reads from this while it plays.
     playing: Vec<u8>,
 }
 
-static PLAYER: Mutex<Player> =
-    Mutex::new(Player { volumes: [0.0; 3], files: [const { None }; 3], playing: Vec::new() });
+static PLAYER: Mutex<Player> = Mutex::new(Player {
+    volumes: [0.0; 3],
+    files: [const { None }; 3],
+    custom: [const { None }; 3],
+    playing: Vec::new(),
+});
 
 pub fn set_volumes(s: &Settings) {
     PLAYER.lock().unwrap().volumes = [s.startup_volume, s.tab_volume, s.click_volume];
+}
+
+/// The folder beside the exe where drop-in sounds live.
+pub fn sounds_dir() -> PathBuf {
+    std::env::current_exe().unwrap_or_default().with_file_name("sounds")
+}
+
+/// The names of the files in the sounds folder, sorted. Empty if there is no folder.
+pub fn list_files() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(sounds_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+/// Gives a slot (0 startup, 1 tabs, 2 clicks) a chosen sound as a WAV, or clears it with `None`.
+pub fn set_custom(slot: usize, wav: Option<Vec<u8>>) {
+    if let Some(cell) = PLAYER.lock().unwrap().custom.get_mut(slot) {
+        *cell = wav;
+    }
+}
+
+/// Wraps raw 16-bit little-endian PCM in a minimal WAV so it can be played.
+pub fn wav_from_pcm(pcm: &[u8], rate: u32, channels: u16) -> Vec<u8> {
+    let block = channels.max(1) * 2;
+    let byte_rate = rate * block as u32;
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend(b"RIFF");
+    wav.extend(((36 + pcm.len()) as u32).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend(1u16.to_le_bytes()); // PCM
+    wav.extend(channels.max(1).to_le_bytes());
+    wav.extend(rate.to_le_bytes());
+    wav.extend(byte_rate.to_le_bytes());
+    wav.extend(block.to_le_bytes());
+    wav.extend(16u16.to_le_bytes());
+    wav.extend(b"data");
+    wav.extend((pcm.len() as u32).to_le_bytes());
+    wav.extend_from_slice(pcm);
+    wav
 }
 
 pub fn startup() {
@@ -45,6 +97,14 @@ fn play(slot: usize, own: &str, embedded: &[u8], windows: &[&str]) {
     if volume <= 0.0 {
         return;
     }
+    // A sound the user chose wins over the built-in one.
+    if let Some(custom) = player.custom[slot].clone() {
+        let mut sound = custom;
+        if set_volume(&mut sound, volume * volume) {
+            play_bytes(&mut player, sound);
+            return;
+        }
+    }
     let file = player.files[slot].get_or_insert_with(|| {
         let own = std::env::current_exe().unwrap_or_default().with_file_name("sounds").join(own);
         let media = std::env::var_os("WINDIR").map_or("C:\\Windows".into(), PathBuf::from).join("Media");
@@ -56,6 +116,11 @@ fn play(slot: usize, own: &str, embedded: &[u8], windows: &[&str]) {
     if !set_volume(&mut sound, volume * volume) {
         return;
     }
+    play_bytes(&mut player, sound);
+}
+
+/// Hands a ready WAV to Windows to play, keeping the bytes alive while it reads them.
+fn play_bytes(player: &mut Player, sound: Vec<u8>) {
     unsafe {
         // Stops the last one, so that nothing reads it any more.
         let _ = PlaySoundW(PCWSTR::null(), None, Default::default());

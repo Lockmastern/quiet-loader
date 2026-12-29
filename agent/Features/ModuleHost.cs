@@ -89,6 +89,8 @@ namespace QuietAgent.Features
             Hud.EveryFrame();
         }
 
+        public override void EveryLateFrame() => Run((module, value) => module.EveryLateFrame(value));
+
         public override void Tick() => Run((module, value) => module.Apply(value));
 
         public override void EveryPhysicsStep() => Run((module, value) => module.EveryPhysicsStep(value));

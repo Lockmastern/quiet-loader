@@ -28,7 +28,7 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 - The menu loads by itself (`App::auto_load`): not before the game has run for 15 seconds, at most 3 tries, and not again after Unload.
 - Stealth also has a panic key (F8, `hotkey.rs`) and a streamer mode (`App::shown`). It only covers my own screen.
 - Stealth has Clean Traces and Self Destruct (`ui/stealth.rs`, `remove.rs`). They delete only Quiet Loader's own files by exact path, never the source and never records of Windows or the game. Try Self Destruct only on a copy of the exe.
-- Movement, Advantage and ESP modules pause in normal public rooms (`Module.Restricted`, `ModuleHost.RestrictedAllowed`), whichever tab they are in. Keep that.
+- Modules no longer pause in normal public rooms: I made `ModuleHost.RestrictedAllowed` always true, and removed the private-room check from `Master.Blocked`. The tag gun (`TagGun.Allowed`) and tag everyone (`Master.TagEveryone`) have their own checks. Keep those.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).
 - The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, report and master client. Each row (`ui/player.rs`) has a gorilla head in the player's color, a platform icon, the name, and one voice control: the speaker mutes, the light bar is the volume you set, and the dark bar is how loud they are. I supplied the gorilla and the platform icons as pixel art (`crates/app/assets`), shown at one point per pixel. The gorilla is two pictures: `monke_fur.png` is tinted with the player's color, `monke_face.png` is not.
@@ -70,9 +70,17 @@ The game caps a push-off at `maxJumpSpeed` in `GTPlayer.LateUpdate`. `SpeedLimit
 
 ## Master
 
-`agent/Features/Master.cs` drives the Master tab. It is **host-only**: `Master.Blocked()` returns a reason unless you are in a private room (`SessionIsPrivate`) and `IsMasterClient` (a modded public room is not enough, unlike `RestrictedAllowed`). It uses the game's own `GorillaTagManager` (`ChangeCurrentIt`, `AddInfectedPlayer`, `ResetGame`), `RoomSystem.SendStatusEffectToPlayer` (reached by reflection; `RoomSystem` is global-namespace internal and `StatusEffects` is an inaccessible nested enum), and `BetterDayNightManager` for sky.
+`agent/Features/Master.cs` drives the Master tab. It is **host-only**: `Master.Blocked()` returns a reason unless you are in a room and `IsMasterClient`. It uses the game's own `GorillaTagManager` (`ChangeCurrentIt`, `AddInfectedPlayer`, `ResetGame`), `RoomSystem.SendStatusEffectToPlayer` (reached by reflection; `RoomSystem` is global-namespace internal and `StatusEffects` is an inaccessible nested enum), and `BetterDayNightManager` for sky.
 
 Freeze uses the game's `FrozenTime` status effect, which self-clears after `freezeDuration`, so it cannot trap anyone; a 30 s cooldown stops spamming. Time and weather are networked to others only when the master is a game **subscriber** (`SubscriptionManager.IsPlayerSubscribed`); for a non-subscriber the game holds the change "pending" and only the master sees it. We do not spoof subscription: `Master.cs` sends networked when `IsLocalSubscribed()`, else sets it locally. Kick/crash/lag/trap/take-master were asked for and refused: they attack other players.
+
+## Info, checker and computer
+
+- `Features/Checker.cs` has its own signature list. Its keys are common knowledge among modders, not confirmed.
+- `Features/Computer.cs` mirrors `GorillaComputer.screenText` and `functionSelectText`, and calls `PressButton`. The game has no comma, period, left or right key.
+- `GorillaComputer.UpdateColor` only remembers the numbers. Changing the color takes the prefs, `GorillaTagger.UpdateColor` and `RPC_InitializeNoobMaterial`, as in the game's `GrabbingColorPicker`.
+- The game poses the local rig in `VRRig.PostTick`, not `LateUpdate`. Ghost monke takes the rig off `TickSystem<object>`.
+- A notification sound is one line of about 180 KB, so `Pipes.MaxLine` is 1 MB.
 
 ## Notifications
 
@@ -102,4 +110,4 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump, griddy); the soundboard and music player out of a chosen device into the game through a virtual audio cable.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump, griddy); the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.

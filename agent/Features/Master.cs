@@ -74,6 +74,7 @@ namespace QuietAgent.Features
                     game.ResetGame();
                     game.UpdateState();
                     return true;
+                case "master_tag_all": TagEveryone(); return true;
                 case "master_freeze":
                     if (Time.unscaledTime < freezeAt + FreezeAgain) throw new UserError("Wait a little before freezing again");
                     freezeAt = Time.unscaledTime;
@@ -101,6 +102,16 @@ namespace QuietAgent.Features
                 if (!game.currentInfected.Contains(player)) game.AddInfectedPlayer(player);
             }
             else if (game.currentInfected.Remove(player)) Status(untagged, player);
+        }
+
+        void TagEveryone()
+        {
+            // Its own check: this one reaches everybody at once, so only people who were invited.
+            if (!NetworkSystem.Instance.SessionIsPrivate) throw new UserError("Only in private rooms");
+            var game = NeedTag();
+            if (game.isCurrentlyTag) throw new UserError("\"Tag everyone\" is for infection games, not a single \"it\"");
+            foreach (var player in NetworkSystem.Instance.AllNetPlayers)
+                if (!player.IsLocal && !game.currentInfected.Contains(player)) game.AddInfectedPlayer(player);
         }
 
         void Rules(int players, float cooldown)

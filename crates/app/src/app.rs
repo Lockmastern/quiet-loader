@@ -1,13 +1,14 @@
 //! Application state: scanning, injecting, and the link to the agent.
+use crate::audio::{self, Decoded};
 use crate::hotkey::Hotkey;
 use crate::ipc::{Event, Session};
 use crate::remove;
 use crate::settings::{self, Config, Settings};
 use crate::ui;
 use injector::process::Scan;
-use protocol::{Command, Envelope, Hello, Message, NoticeKind, State, Weather, PROTOCOL_VERSION};
+use protocol::{Command, Envelope, Finding, Hello, Message, NoticeKind, State, Weather, PROTOCOL_VERSION};
 use std::borrow::Cow;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
@@ -55,12 +56,14 @@ pub enum Tab {
     Movement,
     Visuals,
     Room,
+    Info,
     Advantage,
     Master,
     Fun,
     Stealth,
     Misc,
     Log,
+    Computer,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -115,6 +118,16 @@ pub struct App {
     pub state: State,
     /// How loud each player is right now. Silent players are left out.
     pub voices: HashMap<i32, f32>,
+    /// Mod-check results per player, kept until the room changes.
+    pub checks: HashMap<i32, Vec<Finding>>,
+    /// Players whose user ID is shown in the Info tab.
+    pub revealed: HashSet<i32>,
+    /// The color just picked, until the game reports it back.
+    pub color_edit: Option<[f32; 3]>,
+    /// Sound files being decoded, with the slot each is for.
+    sound_decode: Vec<(usize, Receiver<Option<Decoded>>)>,
+    /// The chosen sound per slot as last loaded, so a change is noticed.
+    sounds_synced: [Option<String>; 4],
     pub log: VecDeque<LogLine>,
     pub notice: Option<(Instant, bool, String)>,
     pub room_input: String,
@@ -179,6 +192,11 @@ impl App {
             hello: None,
             state: State::default(),
             voices: HashMap::new(),
+            checks: HashMap::new(),
+            revealed: HashSet::new(),
+            color_edit: None,
+            sound_decode: Vec::new(),
+            sounds_synced: [None, None, None, None],
             log: VecDeque::new(),
             notice: None,
             room_input: String::new(),
@@ -243,7 +261,7 @@ impl App {
         self.log.push_back(LogLine { at: self.started.elapsed(), error, text: text.into() });
     }
 
-    fn notify(&mut self, error: bool, text: impl Into<String>) {
+    pub fn notify(&mut self, error: bool, text: impl Into<String>) {
         let text = text.into();
         self.toast(if error { NoticeKind::Error } else { NoticeKind::Info }, &text);
         self.notify_here(error, text);
@@ -387,6 +405,47 @@ impl App {
         self.met_room(code.clone());
         self.joining = Some((code.clone(), Instant::now()));
         self.send(JOIN, Command::JoinRoom { code });
+    }
+
+    /// Run the mod checks on one player.
+    pub fn check(&mut self, actor: i32) {
+        self.send("Check", Command::Check { actor });
+    }
+
+    /// Run the mod checks on everyone.
+    pub fn check_all(&mut self) {
+        self.send("Check all", Command::CheckAll);
+    }
+
+    /// Press a key on the virtual computer. Quiet, because it happens for every key.
+    pub fn computer_key(&mut self, key: impl Into<String>) {
+        self.send_quietly(Command::ComputerKey { key: key.into() });
+    }
+
+    /// Change the player's gorilla color. Each channel is 0..1.
+    pub fn set_color(&mut self, rgb: [f32; 3]) {
+        self.color_edit = Some(rgb);
+        let [r, g, b] = rgb;
+        self.send("Color", Command::SetColor { r, g, b });
+    }
+
+    /// Writes everyone's name and user ID to a file in Documents and reports where it went.
+    pub fn write_ids(&mut self) {
+        let Some(documents) = documents() else {
+            self.notify(true, "Could not find your Documents folder");
+            return;
+        };
+        let dir = documents.join("Quiet Loader");
+        let path = dir.join("player-ids.txt");
+        let text = id_list(&self.state.players);
+        match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, text)) {
+            Ok(()) => {
+                let count = self.state.players.len();
+                self.add_log(false, format!("Wrote {count} player IDs to {}", path.display()));
+                self.notify(false, format!("Saved {count} IDs to Documents\\Quiet Loader\\player-ids.txt"));
+            }
+            Err(e) => self.notify(true, format!("Could not write the IDs: {e}")),
+        }
     }
 
     pub fn joining(&self) -> Option<&str> {
@@ -584,6 +643,7 @@ impl App {
                     self.settings.modules.clear(); // They are all off now.
                 }
                 self.hello = Some(hello);
+                self.sounds_synced[NOTICE_SOUND] = None; // A new agent has only its own sound.
                 self.menu_sent = None;
                 self.allow_menu();
                 if self.tab == Tab::Log {
@@ -591,9 +651,18 @@ impl App {
                 }
             }
             Message::State(state) => {
+                // Mod checks and revealed IDs belong to one room, so drop them when it changes.
+                if state.room != self.state.room || !state.in_room {
+                    self.checks.clear();
+                    self.revealed.clear();
+                }
                 self.state = state;
                 if !self.state.in_room {
                     self.voices.clear();
+                }
+                // The game has caught up with the sliders, so follow the game again.
+                if self.color_edit.is_some_and(|c| self.state.computer.color.is_some_and(|now| same_color(c, now))) {
+                    self.color_edit = None;
                 }
                 self.met_room(self.state.room.clone());
                 for player in &self.state.players {
@@ -603,6 +672,9 @@ impl App {
                 }
             }
             Message::Voices { levels } => self.voices = levels.into_iter().collect(),
+            Message::Checked { actor, findings } => {
+                self.checks.insert(actor, findings);
+            }
             Message::Menu { open } => self.game_menu = GameMenu { open, input: Vec::new() },
             Message::Pointer { at, down, scroll } => self.game_menu.input.push(Pointer { at, down, scroll }),
             Message::Result { id, ok, message } => {
@@ -693,11 +765,52 @@ impl App {
     }
 
     /// Call before each frame, and while the window is hidden.
+    /// Loads sounds that were just chosen and hands over those that are ready.
+    fn poll_sounds(&mut self) {
+        for slot in 0..self.sounds_synced.len() {
+            let chosen = &self.settings.sound_files[slot];
+            if *chosen == self.sounds_synced[slot] || (slot == NOTICE_SOUND && !self.connected) {
+                continue;
+            }
+            self.sounds_synced[slot] = chosen.clone();
+            self.sound_decode.retain(|(s, _)| *s != slot);
+            match chosen {
+                Some(name) => {
+                    let path = ui::sound::sounds_dir().join(name);
+                    self.sound_decode.push((slot, audio::decode_file(path, MAX_SOUND)));
+                }
+                None if slot == NOTICE_SOUND => {
+                    self.send_quietly(Command::NotificationSound { pcm: None, rate: 22_050 });
+                }
+                None => ui::sound::set_custom(slot, None),
+            }
+        }
+        let ready: Vec<_> = self.sound_decode.iter().filter_map(|(slot, rx)| Some((*slot, rx.try_recv().ok()?))).collect();
+        for (slot, sound) in ready {
+            self.sound_decode.retain(|(s, _)| *s != slot);
+            let Some(sound) = sound else {
+                let name = self.settings.sound_files[slot].clone().unwrap_or_default();
+                self.notify(true, format!("Windows could not read the sound {name}"));
+                continue;
+            };
+            if slot == NOTICE_SOUND {
+                let (pcm, rate) = sound.mono(3);
+                self.send_quietly(Command::NotificationSound { pcm: Some(base64(&pcm)), rate });
+            } else {
+                ui::sound::set_custom(slot, Some(ui::sound::wav_from_pcm(&sound.pcm, sound.rate, sound.channels)));
+            }
+        }
+        if !self.sound_decode.is_empty() {
+            self.ctx.request_repaint_after(Duration::from_millis(50));
+        }
+    }
+
     pub fn update(&mut self, ctx: &egui::Context) {
         self.poll_scans();
         self.poll_injection();
         self.poll_session();
         self.poll_join();
+        self.poll_sounds();
         self.auto_load();
         self.poll_window(ctx);
         self.allow_menu();
@@ -719,6 +832,53 @@ impl App {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         ui::show(self, ui);
     }
+}
+
+/// The slot in `Settings::sound_files` that the game plays. The others are played here.
+const NOTICE_SOUND: usize = 3;
+/// About ten seconds in CD quality.
+const MAX_SOUND: usize = 44_100 * 4 * 10;
+
+/// The game has ten steps per channel.
+fn same_color(a: [f32; 3], b: [f32; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.06)
+}
+
+/// Where Windows keeps it, which may be inside OneDrive.
+fn documents() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
+        let text = path.to_string();
+        CoTaskMemFree(Some(path.as_ptr().cast()));
+        text.ok().map(PathBuf::from)
+    }
+}
+
+/// One player per line, with tabs between the columns.
+fn id_list(players: &[protocol::Player]) -> String {
+    let mut text = String::from("name\tuser id\tplatform\r\n");
+    for player in players {
+        // A name must not be able to add columns or lines.
+        let name = player.name.replace(char::is_control, " ");
+        text += &format!("{name}\t{}\t{:?}\r\n", player.user_id.as_deref().unwrap_or("unknown"), player.platform);
+    }
+    text
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let all = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for i in 0..4 {
+            let letter = LETTERS[(all >> (18 - 6 * i) & 63) as usize] as char;
+            out.push(if i <= chunk.len() { letter } else { '=' });
+        }
+    }
+    out
 }
 
 /// What to send to get from one set of settings to another.
@@ -775,6 +935,22 @@ fn should_load(on: bool, age: Option<Duration>, tries: u32, since: Option<Durati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base64_matches_the_standard() {
+        for (plain, coded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foobar", "Zm9vYmFy")] {
+            assert_eq!(base64(plain.as_bytes()), coded);
+        }
+    }
+
+    #[test]
+    fn ids_are_one_line_each() {
+        let player = protocol::Player { name: "A\tB\nC".into(), user_id: Some("ID1".into()), ..Default::default() };
+        let text = id_list(&[player, protocol::Player::default()]);
+        assert_eq!(text.lines().nth(1), Some("A B C\tID1\tUnknown"));
+        assert_eq!(text.lines().count(), 3);
+        assert!(documents().is_some_and(|d| d.is_dir()));
+    }
 
     #[test]
     fn hides_whole_words_only() {

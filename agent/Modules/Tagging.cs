@@ -345,4 +345,58 @@ namespace QuietAgent.Modules
 
         public override void Undo() => Hud.Line("c", null);
     }
+
+    /// <summary>
+    /// Point your right hand at a player to tag them, when the game already lets you tag (you are
+    /// "it" or infected). It uses the game's own tag, so it respects the cooldown and the master.
+    /// Works only in private and modded rooms.
+    /// </summary>
+    public sealed class TagGun : AdvantageModule
+    {
+        public override string Id => "tag_gun";
+        public override string Name => "Tag gun";
+        public override string About => "Point your right hand at a player to tag them when you are a tagger. Private and modded rooms only";
+        public override string Group => "Tagging";
+        public override float Min => 3;
+        public override float Max => 40;
+        public override float Default => 15;
+        public override string Suffix => " m";
+        float cool;
+
+        public override void EveryFrame(float value)
+        {
+            cool -= Time.deltaTime;
+            if (cool > 0 || !Allowed()) return;
+            var player = GTPlayer.Instance;
+            var game = GorillaGameManager.instance;
+            var me = NetworkSystem.Instance != null ? NetworkSystem.Instance.LocalPlayer : null;
+            if (player == null || game == null || me == null) return;
+            var hand = player.RightHand.controllerTransform;
+            if (hand == null) return;
+            VRRig best = null;
+            float bestAngle = 18f;
+            foreach (var rig in Draw.OtherPlayers())
+            {
+                if (rig.Creator == null) continue;
+                var to = rig.transform.position - hand.position;
+                if (to.magnitude > value * player.scale) continue;
+                float angle = Vector3.Angle(hand.forward, to);
+                if (angle < bestAngle) { bestAngle = angle; best = rig; }
+            }
+            // Only when the game itself would allow the tag.
+            if (best == null || !game.LocalCanTag(me, best.Creator)) return;
+            GorillaGameModes.GameMode.ReportTag(best.Creator);
+            cool = 0.5f;
+        }
+
+        // Its own check, whatever the other modules do: not on strangers in a normal public room.
+        static bool Allowed()
+        {
+            var network = NetworkSystem.Instance;
+            return network == null || !network.InRoom || network.SessionIsPrivate
+                || (network.GameModeString ?? "").IndexOf("MODDED", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public override void Undo() => cool = 0;
+    }
 }

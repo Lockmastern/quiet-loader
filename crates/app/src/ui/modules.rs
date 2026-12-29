@@ -8,7 +8,7 @@ use protocol::{Category, Command, Module, NoticeKind};
 
 const PERFORMANCE: &str = "Performance";
 const RESTRICTED: &str =
-    "These work while you are alone, in private rooms and in modded rooms. They pause in normal public rooms.";
+    "Other players in the room can notice these.";
 
 /// A tab with nothing but modules.
 pub fn page(app: &mut App, ui: &mut Ui, category: Category) {

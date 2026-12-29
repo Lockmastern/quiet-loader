@@ -25,6 +25,8 @@ namespace QuietAgent.Features
         /// <summary>Returns true if the command belongs to this feature.</summary>
         public virtual bool Handle(string command, JObject args) => false;
         public virtual void EveryFrame() { }
+        /// <summary>After everything else in the frame, so it can hold a value the game just set.</summary>
+        public virtual void EveryLateFrame() { }
         public virtual void EveryPhysicsStep() { }
         /// <summary>Runs four times a second.</summary>
         public virtual void Tick() { }

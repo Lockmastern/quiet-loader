@@ -31,6 +31,7 @@ namespace QuietAgent.Features
 
         public override bool Handle(string command, JObject args)
         {
+            if (command == "notification_sound") { SetSound((string)args["pcm"], (int)args["rate"]); return true; }
             if (command != "notify") return false;
             corner = Mathf.Clamp((int)args["corner"], 0, 3);
             string text = (string)args["text"];
@@ -48,8 +49,21 @@ namespace QuietAgent.Features
                 if (cards.Count > Most) Remove(cards[0]);
             }
             float volume = Mathf.Clamp01((float)args["volume"]);
-            if (volume > 0) Chime.Play((string)args["kind"] == "error" ? 330 : 880, volume * 0.3f);
+            // The user's own sound if they chose one, else a tone.
+            if (volume > 0 && !Chime.PlayCustom(volume * 0.6f))
+                Chime.Play((string)args["kind"] == "error" ? 330 : 880, volume * 0.3f);
             return true;
+        }
+
+        // A notification sound from the app: base64 16-bit little-endian mono samples, or empty to clear.
+        static void SetSound(string pcm, int rate)
+        {
+            if (string.IsNullOrEmpty(pcm)) { Chime.SetCustom(null, rate); return; }
+            var bytes = System.Convert.FromBase64String(pcm);
+            var samples = new float[bytes.Length / 2];
+            for (int i = 0; i < samples.Length; i++)
+                samples[i] = (short)(bytes[2 * i] | (bytes[2 * i + 1] << 8)) / 32768f;
+            Chime.SetCustom(samples, rate);
         }
 
         static Color ColorOf(string kind) => kind switch

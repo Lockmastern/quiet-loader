@@ -35,18 +35,18 @@ namespace QuietAgent
                 new Esp(), new EspDistance(), new Tracers(), new PlayerTrails(), new Radar(), new EspColors(),
                 new NameTags(), new NameDetails(), new HideCosmetics(),
                 new Crosshair(), new Readout(), new HandTrails(), new LandingMarker(), new SpeedLines(),
-                new TagReach(), new ShowTagReach(), new ReachLight(), new TagCounter(),
+                new TagReach(), new ShowTagReach(), new ReachLight(), new TagCounter(), new TagGun(),
                 new TaggerAlarm(), new TaggerArrows(), new NearestLine(), new PlayersLeft(), new SurvivalTimer(),
                 new EscapeArrow(), new TaggerDistance(),
                 new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(),
                 new Vibration(), new MusicVolume(), new BreakReminder(), new LagWarning(), new BatteryWarning(), new Coordinates(),
                 new MuteEveryone(comfort), new JoinNotices(), new TagNotices(), new HostNotices(),
                 new VoiceLimiter(comfort), new NearbyVoices(comfort), new FocusVoice(comfort), new WhoTalks(), new HandTaps(),
-                new Punch(), new RocketJump(), new Griddy());
+                new Punch(), new RocketJump(), new Griddy(), new GhostMonke());
             void SendNow(JObject message) { if (pipes.Connected) Send(message); }
             menu = new Menu(SendNow);
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), new Master(), modules, new Notifications(), menu };
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), new Master(), new Checker(SendNow), new Computer(), modules, new Notifications(), menu };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }
@@ -76,6 +76,12 @@ namespace QuietAgent
                 ["id"] = f.Id, ["available"] = f.Unavailable == null, ["reason"] = f.Unavailable,
             }));
             Send(state);
+        }
+
+        void LateUpdate()
+        {
+            if (stopping) return;
+            foreach (var feature in features) Guard(feature, feature.EveryLateFrame);
         }
 
         void FixedUpdate()

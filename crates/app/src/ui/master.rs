@@ -33,6 +33,12 @@ fn tagging(app: &mut App, ui: &mut Ui, enabled: bool) {
                 }
             });
             divider(ui);
+            row(ui, "Tag everyone", "Infection only, in a private room", |ui| {
+                if button(ui, enabled && m.tag_game && !m.small, "Tag all").clicked() {
+                    action = Some(("Tag everyone", Command::MasterTagAll));
+                }
+            });
+            divider(ui);
             row(ui, "Freeze everyone", "A brief freeze, like being tagged", |ui| {
                 if button(ui, enabled && m.freeze_ready, "Freeze").clicked() {
                     action = Some(("Freeze everyone", Command::MasterFreeze));
@@ -57,7 +63,6 @@ fn tagging(app: &mut App, ui: &mut Ui, enabled: bool) {
                 row(ui, name, "", |ui| {
                     if *local {
                         chip(ui, "You");
-                        return;
                     }
                     ui.add_enabled_ui(enabled && m.tag_game, |ui| {
                         if m.small {

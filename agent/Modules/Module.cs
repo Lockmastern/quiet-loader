@@ -52,6 +52,8 @@ namespace QuietAgent.Modules
         /// <summary>Runs four times a second while the module is on, and right after a change.</summary>
         public virtual void Apply(float value) { }
         public virtual void EveryFrame(float value) { }
+        /// <summary>After the game's own update, so it can hold a value the game just set this frame.</summary>
+        public virtual void EveryLateFrame(float value) { }
         public virtual void EveryPhysicsStep(float value) { }
         /// <summary>Puts back everything the module changed.</summary>
         public abstract void Undo();

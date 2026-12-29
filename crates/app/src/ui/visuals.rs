@@ -1,5 +1,5 @@
-use super::{modules, section};
 use super::widgets::{divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
+use super::{modules, player, section};
 use crate::app::App;
 use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
 use protocol::{Category, Command, Weather};
@@ -27,8 +27,59 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     });
     ui.add_space(12.0);
+    color_section(app, ui);
+    ui.add_space(12.0);
     modules::groups(app, ui, Category::Visual);
-    footnote(ui, "Only you see these changes.");
+    footnote(ui, "Only you see the sky and these modules.");
+}
+
+/// Red, green and blue from 0 to 9, like the computer in the game.
+fn color_section(app: &mut App, ui: &mut Ui) {
+    const PRESETS: [(&str, [u8; 3]); 9] = [
+        ("Red", [9, 0, 0]),
+        ("Orange", [9, 4, 0]),
+        ("Yellow", [9, 9, 0]),
+        ("Green", [0, 9, 0]),
+        ("Cyan", [0, 9, 9]),
+        ("Blue", [0, 0, 9]),
+        ("Purple", [5, 0, 9]),
+        ("White", [9, 9, 9]),
+        ("Black", [0, 0, 0]),
+    ];
+    let shade = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+    section(app, ui, "computer", "Your color", |app, ui| {
+        let mut color = app.color_edit.or(app.state.computer.color).unwrap_or_default();
+        let mut done = false;
+        for (i, name) in ["Red", "Green", "Blue"].into_iter().enumerate() {
+            row(ui, name, "", |ui| {
+                let mut step = (color[i] * 9.0).round();
+                let edit = slider(ui, &mut step, 0.0..=9.0, 1.0, "");
+                if edit.changed() {
+                    color[i] = step / 9.0;
+                    app.color_edit = Some(color);
+                }
+                done |= finished(&edit);
+            });
+            divider(ui);
+        }
+        row(ui, "Presets", "", |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            // Controls are placed from the right.
+            for (name, preset) in PRESETS.into_iter().rev() {
+                let preset = preset.map(|c| f32::from(c) / 9.0);
+                let [r, g, b] = preset.map(shade);
+                let swatch = egui::Button::new("").fill(egui::Color32::from_rgb(r, g, b)).min_size(vec2(24.0, 22.0));
+                if ui.add(swatch).on_hover_text(name).clicked() {
+                    (color, done) = (preset, true);
+                }
+            }
+            player::monke(ui, Some(color.map(shade)));
+        });
+        if done {
+            app.set_color(color);
+        }
+    });
+    footnote(ui, "Everyone sees your color, and the game remembers it.");
 }
 
 /// A switch and a slider that works while the switch is on. Returns whether the edit is finished.
