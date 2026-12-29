@@ -20,9 +20,14 @@ fn in_game_id() -> Id {
 /// Marks a context that draws the menu for the game. It has no window to move or resize.
 pub fn draw_for_game(ctx: &egui::Context) {
     ctx.data_mut(|d| d.insert_temp(in_game_id(), true));
+    ctx.all_styles_mut(|s| {
+        // Wide enough for an unsteady hand. Dragging moves the page and does not select text.
+        s.spacing.scroll.bar_width = 20.0;
+        s.interaction.selectable_labels = false;
+    });
 }
 
-fn in_game(ui: &Ui) -> bool {
+pub fn in_game(ui: &Ui) -> bool {
     ui.data(|d| d.get_temp(in_game_id())).unwrap_or(false)
 }
 

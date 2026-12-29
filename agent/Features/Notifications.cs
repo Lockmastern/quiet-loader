@@ -47,7 +47,8 @@ namespace QuietAgent.Features
                 cards.Add(new Card { Text = text, Color = color, Since = now, Until = until });
                 if (cards.Count > Most) Remove(cards[0]);
             }
-            if ((bool)args["sound"]) Chime.Play((string)args["kind"] == "error" ? 330 : 880, 0.15f);
+            float volume = Mathf.Clamp01((float)args["volume"]);
+            if (volume > 0) Chime.Play((string)args["kind"] == "error" ? 330 : 880, volume * 0.3f);
             return true;
         }
 

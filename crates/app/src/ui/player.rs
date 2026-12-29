@@ -84,7 +84,7 @@ pub fn platform(ui: &mut Ui, platform: Platform, guess: bool) {
     if let Some(logo) = logo {
         draw(ui, c, logo, Color32::WHITE);
     } else {
-        ui.painter().text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), TEXT_DIM);
+        ui.painter().text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), look().text_dim);
     }
 }
 
@@ -116,7 +116,7 @@ pub fn voice(ui: &mut Ui, player: &Player, level: f32, can_mute: bool) -> Option
             let inset = bar.rect.height() / 2.5;
             draw_bar(ui, bar.rect.shrink2(vec2(inset, 0.0)), percent / 100.0, level, player.muted);
             if bar.has_focus() {
-                ui.painter().rect_stroke(bar.rect, 0.0, Stroke::new(1.0, TEXT_DIM), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(bar.rect, 0.0, Stroke::new(1.0, look().text_dim), egui::StrokeKind::Inside);
             }
             if bar.changed() {
                 let until = ui.input(|i| i.time) + SETTLE;
@@ -127,9 +127,9 @@ pub fn voice(ui: &mut Ui, player: &Player, level: f32, can_mute: bool) -> Option
         }
     }
     let (symbol, color) = match (player.local, player.muted) {
-        (true, _) => (icons::MICROPHONE, TEXT),
-        (_, true) => (icons::MUTED, ERROR),
-        _ => (icons::SPEAKER, TEXT),
+        (true, _) => (icons::MICROPHONE, look().text),
+        (_, true) => (icons::MUTED, look().error),
+        _ => (icons::SPEAKER, look().text),
     };
     if player.local {
         ui.add_sized(vec2(26.0, 24.0), icon(symbol, 16.0, color)).on_hover_text("Your microphone");
@@ -138,11 +138,12 @@ pub fn voice(ui: &mut Ui, player: &Player, level: f32, can_mute: bool) -> Option
             .add_enabled_ui(can_mute, |ui| ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click()))
             .inner;
         if click.hovered() || click.has_focus() {
-            ui.painter().rect_filled(rect, 0.0, VOLUME_OFF);
+            ui.painter().rect_filled(rect, 0.0, look().volume_off);
         }
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, symbol, icon_font(16.0), color);
         click.widget_info(|| WidgetInfo::selected(Role::CheckBox, can_mute, player.muted, format!("Mute {}", player.name)));
         if click.clicked() {
+            super::sound::click();
             action = Some(("Mute", Command::SetMute { actor, value: !player.muted }));
         }
         click.on_hover_text(if player.muted { "Unmute" } else { "Mute" });
@@ -178,14 +179,14 @@ fn draw_bar(ui: &Ui, rect: Rect, volume: f32, level: f32, muted: bool) {
     };
     let painter = ui.painter();
     // The line joins the bar to the icon.
-    painter.rect_filled(part(1.0, 2.0).with_min_x(rect.left() - 9.0), 0.0, HAIRLINE);
-    painter.rect_filled(part(volume, 6.0), 0.0, if muted { VOLUME_OFF } else { VOLUME });
+    painter.rect_filled(part(1.0, 2.0).with_min_x(rect.left() - 9.0), 0.0, look().hairline);
+    painter.rect_filled(part(volume, 6.0), 0.0, if muted { look().volume_off } else { look().volume });
     if voice > 0.0 {
-        painter.rect_filled(part(voice, 10.0), 0.0, VOICE);
+        painter.rect_filled(part(voice, 10.0), 0.0, look().voice);
     }
     // Marks the volume you set, and is what you drag.
     let end = pos2(rect.left() + rect.width() * volume, rect.center().y);
-    painter.rect_filled(Rect::from_center_size(end, vec2(3.0, 14.0)), 0.0, if muted { HAIRLINE } else { TEXT_DIM });
+    painter.rect_filled(Rect::from_center_size(end, vec2(3.0, 14.0)), 0.0, if muted { look().hairline } else { look().text_dim });
 }
 
 #[cfg(test)]

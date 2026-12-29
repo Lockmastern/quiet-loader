@@ -37,7 +37,7 @@ fn join_or_leave(app: &mut App, ui: &mut Ui) {
             }
             let edit = ui.add(
                 TextEdit::singleline(&mut app.room_input)
-                    .hint_text(RichText::new("Code").color(TEXT_DIM))
+                    .hint_text(RichText::new("Code").color(look().text_dim))
                     .password(app.settings.streamer)
                     .margin(Margin::symmetric(10, 6))
                     .min_size(vec2(0.0, 30.0))
@@ -163,7 +163,7 @@ fn player_row(ui: &mut Ui, player: &Player, level: f32, can_mute: bool, can_repo
             let labels = [(player.host, "Master", 72.0), (player.local, "You", 50.0)];
             let reserved: f32 = labels.iter().filter(|(on, ..)| *on).map(|(.., width)| width).sum();
             let mut name = LayoutJob::default();
-            name.append(&player.name, 0.0, TextFormat::simple(FontId::proportional(14.0), TEXT));
+            name.append(&player.name, 0.0, TextFormat::simple(FontId::proportional(14.0), look().text));
             name.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - reserved).max(30.0));
             let galley = ui.painter().layout_job(name);
             let cut = galley.elided;
@@ -182,7 +182,7 @@ fn player_row(ui: &mut Ui, player: &Player, level: f32, can_mute: bool, can_repo
 /// The reasons, with those already sent greyed out.
 fn report_menu(ui: &mut Ui, player: &Player) -> Option<ReportReason> {
     ui.set_min_width(170.0);
-    ui.label(RichText::new(format!("Report {} for", player.name)).small().color(TEXT_DIM));
+    ui.label(RichText::new(format!("Report {} for", player.name)).small().color(look().text_dim));
     let mut picked = None;
     for (reason, name) in REASONS {
         let sent = player.reported.contains(&reason);

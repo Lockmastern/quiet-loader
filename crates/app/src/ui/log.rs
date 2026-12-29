@@ -25,8 +25,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 5.0;
         for line in app.log.iter().rev() {
             ui.horizontal_top(|ui| {
-                ui.label(RichText::new(format!("{:7.1}", line.at.as_secs_f32())).monospace().color(TEXT_DIM));
-                let text = RichText::new(app.shown(&line.text)).color(if line.error { ERROR } else { TEXT });
+                ui.label(RichText::new(format!("{:7.1}", line.at.as_secs_f32())).monospace().color(look().text_dim));
+                let text = RichText::new(app.shown(&line.text)).color(if line.error { look().error } else { look().text });
                 ui.add(Label::new(text).wrap());
             });
         }
@@ -59,13 +59,13 @@ fn game(app: &mut App, ui: &mut Ui) {
                 let (rect, _) = ui.allocate_exact_size(vec2(46.0, 46.0), Sense::hover());
                 ui.painter().circle_filled(rect.center(), 23.0, color.gamma_multiply(0.18));
                 let symbol = if status == Status::Connected { icons::CHECK } else { icons::GAME };
-                ui.put(rect, icon(symbol, 21.0, if status == Status::NoGame { TEXT_DIM } else { color }));
+                ui.put(rect, icon(symbol, 21.0, if status == Status::NoGame { look().text_dim } else { color }));
                 ui.add_space(4.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.add_space(3.0);
                     ui.label(RichText::new(title).font(semibold(17.0)));
-                    ui.add(Label::new(RichText::new(detail).color(TEXT_DIM)).wrap());
+                    ui.add(Label::new(RichText::new(detail).color(look().text_dim)).wrap());
                 });
             });
         });
@@ -98,13 +98,13 @@ fn game(app: &mut App, ui: &mut Ui) {
                         "32-bit"
                     };
                     let (color, text) = if denied {
-                        (WARN, "Access denied")
+                        (look().warn, "Access denied")
                     } else if app.game_pid() == Some(p.pid) {
                         status_text(&status)
                     } else if p.is_game() {
-                        (TEXT_DIM, "Another copy is in use")
+                        (look().text_dim, "Another copy is in use")
                     } else {
-                        (TEXT_DIM, "Not supported")
+                        (look().text_dim, "Not supported")
                     };
                     row(ui, &p.name, &format!("PID {}, {kind}", p.pid), |ui| ui.colored_label(color, text));
                 }

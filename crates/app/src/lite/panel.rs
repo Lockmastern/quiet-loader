@@ -295,6 +295,66 @@ mod tests {
         assert_ne!(panel.shown, before);
     }
 
+    /// Fills the Log tab, and returns the page's position after each of `steps`.
+    fn scroll(steps: &[(f32, f32, bool)]) -> Vec<u64> {
+        let (mut app, mut panel) = start();
+        for i in 0..60 {
+            app.add_log(false, format!("line {i}"));
+        }
+        for _ in 0..3 {
+            panel.frame(&mut app);
+        }
+        let step = |(x, y, down): &(f32, f32, bool)| {
+            app.game_menu.input.push(Pointer { at: Some((x * SCALE, y * SCALE)), down: *down, scroll: 0.0 });
+            for _ in 0..4 {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                panel.frame(&mut app);
+            }
+            // The page without the buttons and the status.
+            let row = 1140 * (80.0 * SCALE) as usize;
+            let mut hash = std::hash::DefaultHasher::new();
+            std::hash::Hash::hash(&panel.canvas.pixels[row..1140 * 740], &mut hash);
+            hash.finish()
+        };
+        steps.iter().map(step).collect()
+    }
+
+    #[test]
+    fn arrows_scroll_while_held() {
+        let (up, down) = (678.0, 726.0);
+        let at = scroll(&[(down, 48.0, false), (down, 48.0, true), (down, 48.0, true), (down, 48.0, false), (down, 48.0, false)]);
+        assert!(at[0] != at[1] && at[1] != at[2], "moves while held");
+        assert_eq!(at[3], at[4], "stops when let go");
+        let steps: Vec<_> = [(down, true), (up, false), (up, true), (up, true), (up, true), (up, true), (up, false)].map(|(x, d)| (x, 48.0, d)).into();
+        let back = scroll(&steps);
+        assert_eq!(back[5], at[0], "back at the top");
+    }
+
+    #[test]
+    fn dragging_moves_the_page() {
+        let at = scroll(&[(400.0, 450.0, false), (400.0, 450.0, true), (400.0, 300.0, true), (400.0, 450.0, true)]);
+        assert_ne!(at[1], at[2]);
+        assert_eq!(at[1], at[3], "follows the hand");
+    }
+
+    #[test]
+    fn the_game_can_have_its_own_theme() {
+        let (mut app, mut panel) = start();
+        let themes = quiet_loader::themes::built_in();
+        let mut face = |app: &mut App| {
+            for _ in 0..2 {
+                panel.frame(app);
+            }
+            let [_, r, g, b] = panel.canvas.pixels[1140 * 795 + 700].to_be_bytes();
+            [r, g, b]
+        };
+        assert_eq!(face(&mut app), themes[0].window);
+        app.settings.theme = themes[1].clone();
+        assert_eq!(face(&mut app), themes[1].window, "at once");
+        app.settings.game_theme = Some(themes[4].clone());
+        assert_eq!(face(&mut app), themes[4].window);
+    }
+
     #[test]
     fn keyboard_types_without_losing_the_field() {
         let (_, mut panel) = start();
@@ -318,6 +378,7 @@ mod tests {
             panel.events(vec![up, Pointer { down: true, ..up }])
         };
         assert_eq!(press('Q'), [Event::Text("Q".into())]);
+        assert_eq!(press('_'), [Event::Text(" ".into())]);
         assert!(matches!(press('<')[..], [Event::Key { key: egui::Key::Backspace, pressed: true, .. }, _]));
     }
 }

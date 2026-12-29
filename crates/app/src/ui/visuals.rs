@@ -81,6 +81,7 @@ pub fn pick<T: PartialEq + Copy>(ui: &mut Ui, id: &str, current: T, entries: Vec
         for (value, name) in &entries {
             if ui.selectable_label(current == *value, name).clicked() {
                 picked = Some(*value);
+                super::sound::click();
             }
         }
     });

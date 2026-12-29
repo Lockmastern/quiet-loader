@@ -78,6 +78,7 @@ impl Shell {
         let Some(View { window, input, info }) = &mut self.view else { return };
         self.last = Instant::now();
         self.next = None;
+        quiet_loader::ui::sound::set_volumes(&self.app.settings);
         egui_winit::update_viewport_info(info, &self.ctx, window, false);
         let mut raw = input.take_egui_input(window);
         raw.viewports.insert(ViewportId::ROOT, info.clone());

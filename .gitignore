@@ -8,3 +8,6 @@ dist/
 # Personal settings
 /.cargo/config.toml
 /CLAUDE.md
+
+# Sounds that belong to others. The build puts them in when they are here.
+/crates/app/assets/local/

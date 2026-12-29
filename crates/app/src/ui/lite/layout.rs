@@ -1,18 +1,20 @@
 //! A blue title bar, tabs, the page, and a status bar.
-use super::parts::{focus, raised};
+use super::parts::{button_edge, focus, raised};
 use super::theme::*;
 use super::widgets::status_dot;
 use super::{notice, page_body, sound, status_text, window, TABS};
 use crate::app::App;
-use egui::*;
+use egui::{containers::scroll_area::ScrollSource, *};
 
 /// Nothing is drawn left of the page.
 pub const LEFT: f32 = 0.0;
 const TAB_HEIGHT: f32 = 31.0;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
+    let in_game = window::in_game(ui);
+    choose(ui, app.settings.theme_for(in_game));
     let whole = ui.ctx().content_rect();
-    ui.painter().rect_filled(whole, 0.0, FACE);
+    ui.painter().rect_filled(whole, 0.0, look().face);
     window::drag_and_resize(ui);
     let bar = |margin| Frame::new().inner_margin(margin);
 
@@ -24,7 +26,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.allocate_ui_with_layout(vec2(300.0, 18.0), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
             ui.add(Image::new(&super::logo_texture(ui.ctx())).fit_to_exact_size(vec2(16.0, 16.0)));
-            let name = RichText::new("Quiet Loader").font(semibold(13.0)).color(Color32::WHITE);
+            let name = RichText::new("Quiet Loader").font(semibold(13.0)).color(look().on_accent);
             ui.add(Label::new(name).selectable(false));
         });
     });
@@ -38,7 +40,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             line(pos2(rect.left(), rect.bottom() - 1.0), rect.max, b);
             line(pos2(rect.right() - 1.0, rect.top()), rect.max, b);
         };
-        edge(cell, SHADOW, LIGHT);
+        edge(cell, look().shadow, look().light);
         ui.horizontal_centered(|ui| {
             ui.add_space(6.0);
             let (color, text) = status_text(&app.status());
@@ -51,8 +53,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let pane = Rect::from_min_max(area.min + vec2(0.0, TAB_HEIGHT - 2.0), area.max);
         raised(ui.painter(), pane);
         tabs(app, ui, area.min + vec2(2.0, 0.0));
+        let push = if in_game { scroll_buttons(ui, area) } else { 0.0 };
+        let source = if in_game { ScrollSource::ALL } else { ScrollSource::default() };
         let mut page = ui.new_child(UiBuilder::new().max_rect(pane.shrink(3.0)));
-        ScrollArea::vertical().id_salt(app.tab as u8).auto_shrink(false).show(&mut page, |ui| {
+        ScrollArea::vertical().id_salt(app.tab as u8).auto_shrink(false).scroll_source(source).show(&mut page, |ui| {
+            if push != 0.0 {
+                ui.scroll_with_delta_animation(vec2(0.0, push), style::ScrollAnimation::none());
+            }
             Frame::new().inner_margin(Margin::same(9)).show(ui, |ui| page_body(app, ui));
         });
     });
@@ -60,14 +67,37 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     window::outline(ui);
 }
 
+/// Two buttons beside the tabs that move the page while they are held. A pointer in the game has no
+/// wheel, and a worn stick may scroll by itself. Returns how far to move.
+fn scroll_buttons(ui: &Ui, area: Rect) -> f32 {
+    const SIZE: Vec2 = vec2(44.0, TAB_HEIGHT - 5.0);
+    const SPEED: f32 = 900.0;
+    let mut push = 0.0;
+    for (name, slot, way) in [("Scroll up", 2.0, 1.0), ("Scroll down", 1.0, -1.0)] {
+        let corner = pos2(area.right() - slot * (SIZE.x + 4.0), area.top() + 1.0);
+        let response = ui.interact(Rect::from_min_size(corner, SIZE), Id::unique(name), Sense::click_and_drag());
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+        let fill = if response.hovered() { look().soft_light } else { look().face };
+        ui.painter().rect_filled(response.rect, 0.0, fill);
+        button_edge(ui, &response);
+        let at = |x: f32, y: f32| response.rect.center() + vec2(x, y * way);
+        ui.painter().add(Shape::convex_polygon(vec![at(-7.0, 4.0), at(7.0, 4.0), at(0.0, -5.0)], look().text, Stroke::NONE));
+        if response.is_pointer_button_down_on() {
+            push = way * SPEED * ui.input(|i| i.stable_dt).min(0.05);
+            ui.ctx().request_repaint();
+        }
+    }
+    push
+}
+
 /// A fade from dark to light blue.
 fn title_bar(ui: &Ui, rect: Rect) {
     let mut fade = Mesh::default();
     for (corner, color) in [
-        (rect.left_top(), NAVY),
-        (rect.right_top(), TITLE_END),
-        (rect.right_bottom(), TITLE_END),
-        (rect.left_bottom(), NAVY),
+        (rect.left_top(), look().accent),
+        (rect.right_top(), look().bar_end),
+        (rect.right_bottom(), look().bar_end),
+        (rect.left_bottom(), look().accent),
     ] {
         fade.colored_vertex(corner, color);
     }
@@ -83,8 +113,8 @@ fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
     let font = TextStyle::Body.resolve(ui.style());
     let mut left = at.x;
     for (tab, name, symbol) in TABS {
-        let icon = ui.painter().layout_no_wrap(symbol.to_owned(), icon_font(16.0), TEXT);
-        let text = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), TEXT);
+        let icon = ui.painter().layout_no_wrap(symbol.to_owned(), icon_font(16.0), look().text);
+        let text = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), look().text);
         let id = Id::unique(("tab", name));
         let open = ui.ctx().animate_bool_with_time(id, app.tab == tab, 0.12);
         let width = (ICON_WIDTH + open * (text.size().x + 8.0)).round();
@@ -107,21 +137,21 @@ fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
         let line = |x0: f32, y0: f32, x1: f32, y1: f32, color| {
             paint.rect_filled(Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)), 0.0, color);
         };
-        paint.rect_filled(Rect::from_min_max(r.min + vec2(1.0, 1.0), r.max - vec2(1.0, 0.0)), 0.0, FACE);
-        line(r.left(), r.top() + 2.0, r.left() + 1.0, r.bottom(), LIGHT);
-        line(r.left() + 2.0, r.top(), r.right() - 2.0, r.top() + 1.0, LIGHT);
-        line(r.left() + 1.0, r.top() + 1.0, r.left() + 2.0, r.top() + 2.0, LIGHT);
-        line(r.right() - 1.0, r.top() + 2.0, r.right(), r.bottom(), DARK);
-        line(r.right() - 2.0, r.top() + 1.0, r.right() - 1.0, r.bottom(), SHADOW);
+        paint.rect_filled(Rect::from_min_max(r.min + vec2(1.0, 1.0), r.max - vec2(1.0, 0.0)), 0.0, look().face);
+        line(r.left(), r.top() + 2.0, r.left() + 1.0, r.bottom(), look().light);
+        line(r.left() + 2.0, r.top(), r.right() - 2.0, r.top() + 1.0, look().light);
+        line(r.left() + 1.0, r.top() + 1.0, r.left() + 2.0, r.top() + 2.0, look().light);
+        line(r.right() - 1.0, r.top() + 2.0, r.right(), r.bottom(), look().dark);
+        line(r.right() - 2.0, r.top() + 1.0, r.right() - 1.0, r.bottom(), look().shadow);
 
         let inside = place.translate(vec2(0.0, -grow / 2.0));
         let square = Rect::from_min_size(inside.min, vec2(ICON_WIDTH, inside.height()));
-        paint.galley(Align2::CENTER_CENTER.align_size_within_rect(icon.size(), square).min, icon, TEXT);
+        paint.galley(Align2::CENTER_CENTER.align_size_within_rect(icon.size(), square).min, icon, look().text);
         let rest = Rect::from_min_max(pos2(square.right() - 2.0, inside.top()), inside.max);
         let spot = Align2::LEFT_CENTER.align_size_within_rect(text.size(), rest);
         if open > 0.0 {
             // Cut off at the tab's edge while it widens.
-            paint.with_clip_rect(rest.intersect(paint.clip_rect())).galley(spot.min, text, TEXT);
+            paint.with_clip_rect(rest.intersect(paint.clip_rect())).galley(spot.min, text, look().text);
         }
         focus(paint, &response, inside.shrink(4.0));
     }

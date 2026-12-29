@@ -7,6 +7,11 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed={}", agent.display());
     println!("cargo:rerun-if-env-changed=GORILLA_TAG_DIR");
+    // A click sound that is not in the repository, because it is somebody else's.
+    let click = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/local/click.wav");
+    println!("cargo:rerun-if-changed={}", click.display());
+    std::fs::write(out.join("click.wav"), std::fs::read(click).unwrap_or_default()).unwrap();
+
     let obj = format!("-p:BaseIntermediateOutputPath={}/", out.join("agent-obj").display()).replace('\\', "/");
     let result = Command::new("dotnet")
         .arg("build")

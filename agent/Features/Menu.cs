@@ -28,7 +28,10 @@ namespace QuietAgent.Features
         GameObject panel;
         Transform pointer;
         Texture2D texture;
-        Material picture;
+        Material picture, mark;
+        Color accent = new Color(0f, 0f, 0.5f);
+        Vector3 place, size;
+        float near = 1, bigger = 1;
         readonly Draw.Lines ray = new Draw.Lines(4001);
         MemoryMappedFile file;
         MemoryMappedViewAccessor view;
@@ -51,6 +54,12 @@ namespace QuietAgent.Features
             {
                 case "set_menu":
                     enabled = (bool)args["enabled"];
+                    Controls.StickScrolls = (bool)args["stick"];
+                    Controls.DeadZone = Mathf.Clamp((float)args["dead_zone"], 0.05f, 0.95f);
+                    bigger = Mathf.Clamp((float)args["size"], 0.5f, 1.5f);
+                    var rgb = args["accent"].ToObject<int[]>();
+                    accent = new Color32((byte)rgb[0], (byte)rgb[1], (byte)rgb[2], 255);
+                    if (mark != null) mark.color = accent;
                     if (!enabled) Close();
                     return true;
                 case "close_menu":
@@ -92,14 +101,14 @@ namespace QuietAgent.Features
             if (pressed && !wasPressed)
             {
                 if (open) { Close(); send(new JObject { ["type"] = "menu", ["open"] = false }); }
-                else { open = Controls.MenuOpen = true; send(new JObject { ["type"] = "menu", ["open"] = true }); }
+                else { open = Controls.MenuOpen = true; Controls.StartScrolling(); send(new JObject { ["type"] = "menu", ["open"] = true }); }
             }
             wasPressed = pressed;
             if (!open || view == null) return;
             ReadPicture();
             // The first picture is ready.
             if (shown != 0 && panel == null) Build();
-            if (panel != null) Point();
+            if (panel != null) { Fit(); Point(); }
         }
 
         void ReadPicture()
@@ -138,22 +147,48 @@ namespace QuietAgent.Features
             float parent = panel.transform.parent.lossyScale.x;
             panel.transform.localScale = Vector3.one * (scale / (parent == 0 ? 1 : parent));
             picture = new Material(Flat()) { mainTexture = texture, renderQueue = 4000 };
-            // Through walls, so it stays readable in a tight spot.
-            picture.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+            // Hands and bodies in front of it cover it. Fit() keeps it out of the walls.
+            picture.SetInt("unity_GUIZTestMode", (int)CompareFunction.LessEqual);
             var renderer = panel.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = picture;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             Shape();
+            (place, size, near) = (panel.transform.localPosition, panel.transform.localScale, 1);
 
             var dot = new GameObject("QuietMenuPointer", typeof(MeshFilter), typeof(MeshRenderer));
             dot.transform.SetParent(panel.transform, false);
             dot.GetComponent<MeshFilter>().mesh = Quad(-0.5f, -0.5f, 0.5f, 0.5f, 0, 1);
-            var mark = Draw.Material(new Color(0f, 0f, 0.5f));
-            mark.mainTexture = Draw.Disc();
-            mark.renderQueue = 4002;
+            mark = new Material(Flat()) { mainTexture = Draw.Disc(), color = accent, renderQueue = 4002 };
+            mark.SetInt("unity_GUIZTestMode", (int)CompareFunction.LessEqual);
             dot.GetComponent<MeshRenderer>().sharedMaterial = mark;
             dot.transform.localScale = Vector3.one * 0.011f;
             pointer = dot.transform;
+        }
+
+        /// <summary>
+        /// A wall between the eyes and the menu would hide it. The menu then comes closer and gets
+        /// smaller by the same amount, so it looks the same.
+        /// </summary>
+        void Fit()
+        {
+            var (camera, player) = (Draw.View(), GTPlayer.Instance);
+            if (camera == null || player == null) return;
+            var eye = camera.transform.position;
+            var parent = panel.transform.parent;
+            var middle = parent.TransformPoint(place);
+            float height = PanelWidth * visible / Width, scale = parent.lossyScale.x * size.x * bigger, free = 1;
+            for (int x = -1; x <= 1; x++)
+                for (int y = 0; y <= 2; y++)
+                {
+                    var way = middle + panel.transform.rotation * new Vector3(x * PanelWidth / 2, -y * height / 2, 0) * scale - eye;
+                    if (Physics.Raycast(eye, way, out var hit, way.magnitude * 1.05f, player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore))
+                        free = Mathf.Min(free, hit.distance / way.magnitude * 0.92f);
+                }
+            free = Mathf.Max(free, 0.25f);
+            // In at once, back out slowly.
+            near = free < near ? free : Mathf.MoveTowards(near, free, Time.unscaledDeltaTime);
+            panel.transform.position = eye + (middle - eye) * near;
+            panel.transform.localScale = size * (near * bigger);
         }
 
         /// <summary>The top left corner stays put while the keyboard comes and goes.</summary>
@@ -246,7 +281,7 @@ namespace QuietAgent.Features
             Release();
             shown = 0;
             visible = Height;
-            if (pointer != null) Object.Destroy(pointer.GetComponent<MeshRenderer>().sharedMaterial);
+            if (mark != null) Object.Destroy(mark);
             if (panel != null)
             {
                 foreach (var filter in panel.GetComponentsInChildren<MeshFilter>(true)) Object.Destroy(filter.mesh);
@@ -254,7 +289,7 @@ namespace QuietAgent.Features
             }
             if (picture != null) Object.Destroy(picture);
             if (texture != null) Object.Destroy(texture);
-            (panel, pointer, picture, texture) = (null, null, null, null);
+            (panel, pointer, picture, mark, texture) = (null, null, null, null, null);
             ray.Clear();
         }
 

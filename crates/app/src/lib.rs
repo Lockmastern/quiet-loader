@@ -8,4 +8,5 @@ mod hotkey;
 pub mod ipc;
 mod remove;
 pub mod settings;
+pub mod themes;
 pub mod ui;

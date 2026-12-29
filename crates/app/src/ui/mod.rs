@@ -1,6 +1,5 @@
 //! The window. Each tab has its own file, and `glass` and `lite` hold the two looks.
 mod dashboard;
-#[cfg(feature = "lite")]
 #[path = "lite/sound.rs"]
 pub mod sound;
 #[cfg_attr(feature = "lite", path = "lite/layout.rs")]
@@ -8,9 +7,10 @@ pub mod sound;
 mod layout;
 #[cfg(feature = "lite")]
 pub mod keyboard;
+mod configs;
 mod log;
+mod looks;
 mod misc;
-mod presets;
 mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
@@ -97,16 +97,16 @@ fn page_body(app: &mut App, ui: &mut Ui) {
     match app.tab {
         Tab::Log => log::show(app, ui),
         Tab::Stealth => stealth::show(app, ui),
-        Tab::Misc if app.status() != Status::Connected => misc::own(app, ui),
+        Tab::Misc if app.status() != Status::Connected => misc::show(app, ui),
         _ if app.status() != Status::Connected => {
             card(ui, |ui| {
                 ui.add_space(26.0);
                 ui.vertical_centered(|ui| {
-                    ui.add(icon(icons::LINK, 30.0, TEXT_DIM));
+                    ui.add(icon(icons::LINK, 30.0, look().text_dim));
                     ui.add_space(10.0);
                     ui.label(RichText::new("Not connected").font(semibold(17.0)));
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Start Gorilla Tag, then load the menu from the Log tab.").color(TEXT_DIM));
+                    ui.label(RichText::new("Start Gorilla Tag, then load the menu from the Log tab.").color(look().text_dim));
                     ui.add_space(14.0);
                     if primary_button(ui, true, "Go to Log").clicked() {
                         app.tab = Tab::Log;
@@ -128,22 +128,22 @@ fn page_body(app: &mut App, ui: &mut Ui) {
 fn notice(app: &App, ui: &Ui) {
     let Some((_, error, text)) = &app.notice else { return };
     let text = app.shown(text);
-    let (symbol, color) = if *error { (icons::WARNING, ERROR) } else { (icons::CHECK, GOOD) };
+    let (symbol, color) = if *error { (icons::WARNING, look().error) } else { (icons::CHECK, look().good) };
     let max = (ui.ctx().content_rect().width() - layout::LEFT - 110.0).min(460.0);
     egui::Area::new(egui::Id::unique("notice"))
         .anchor(Align2::CENTER_BOTTOM, vec2(layout::LEFT / 2.0, -18.0))
         .interactable(false)
         .show(ui.ctx(), |ui| {
             Frame::new()
-                .fill(NOTICE)
-                .stroke(Stroke::new(1.0, NOTICE_BORDER))
+                .fill(look().notice)
+                .stroke(Stroke::new(1.0, look().text))
                 .corner_radius(CornerRadius::same(NOTICE_RADIUS))
                 .shadow(Shadow { offset: [0, 6], blur: 22, spread: 0, color: Color32::from_black_alpha(130) })
                 .inner_margin(Margin::symmetric(16, 10))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.add(icon(symbol, 15.0, color));
-                        let galley = ui.painter().layout(text.to_string(), FontId::proportional(14.0), TEXT, max);
+                        let galley = ui.painter().layout(text.to_string(), FontId::proportional(14.0), look().text, max);
                         ui.add(Label::new(galley).selectable(false));
                     });
                 });
@@ -153,11 +153,11 @@ fn notice(app: &App, ui: &Ui) {
 pub fn status_text(status: &Status) -> (Color32, &'static str) {
     match status {
         Status::NoGame => (Color32::GRAY, "Game not running"),
-        Status::Looking => (WARN, "Checking the game"),
-        Status::Ready => (WARN, "Ready to load"),
-        Status::Injecting => (WARN, "Loading"),
-        Status::WaitingForAgent => (WARN, "Waiting for the agent"),
-        Status::Connected => (GOOD, "Connected"),
+        Status::Looking => (look().warn, "Checking the game"),
+        Status::Ready => (look().warn, "Ready to load"),
+        Status::Injecting => (look().warn, "Loading"),
+        Status::WaitingForAgent => (look().warn, "Waiting for the agent"),
+        Status::Connected => (look().good, "Connected"),
     }
 }
 

@@ -85,7 +85,7 @@ namespace QuietAgent.Modules
                         Axis(UnityEngine.InputSystem.Key.W, UnityEngine.InputSystem.Key.S)), 1);
                 }
                 var stick = Hands != null ? Hands.leftControllerPrimary2DAxis : Vector2.zero;
-                return stick.magnitude < 0.2f ? Vector2.zero : stick;
+                return stick.magnitude < DeadZone ? Vector2.zero : stick;
             }
         }
 
@@ -95,6 +95,55 @@ namespace QuietAgent.Modules
 
         public static bool MenuClick =>
             VR ? Hands != null && Hands.rightControllerIndexFloat > 0.5f : Mouse(UnityEngine.InputSystem.Mouse.current?.leftButton);
+
+        public static bool StickScrolls { get; set; } = true;
+        /// <summary>How far a stick has to move before it counts, up to 1.</summary>
+        public static float DeadZone { get; set; } = 0.35f;
+        static readonly Stick[] sticks = { new Stick(), new Stick() };
+
+        /// <summary>A worn stick reports a push that nobody makes. What it says when the menu opens is its rest.</summary>
+        public static void StartScrolling()
+        {
+            if (Hands == null) return;
+            sticks[0].Start(Hands.leftControllerPrimary2DAxis.y);
+            sticks[1].Start(Hands.rightControllerPrimary2DAxis.y);
+        }
+
+        /// <summary>One direction of a stick, without its drift.</summary>
+        internal sealed class Stick
+        {
+            // A real push goes further than this, and a thumb never holds this still for so long.
+            const float MostDrift = 0.8f, Still = 0.05f, StillFor = 2.5f;
+            // Letting go is noticed sooner.
+            const float Middle = 0.15f, MiddleFor = 0.3f;
+            float rest, last, since;
+
+            public void Start(float now)
+            {
+                rest = now;
+                (last, since) = (now, Time.unscaledTime);
+            }
+
+            public float Read(float now)
+            {
+                if (Mathf.Abs(now - last) > Still) (last, since) = (now, Time.unscaledTime);
+                else if (Mathf.Abs(now) < MostDrift && Time.unscaledTime - since > (Mathf.Abs(now) < Middle ? MiddleFor : StillFor)) rest = now;
+                return Push(now, rest, DeadZone);
+            }
+
+            /// <summary>How far the thumb pushes, from -1 to 1.</summary>
+            public static float Push(float now, float rest, float zone)
+            {
+                float moved = now - rest;
+                // Coming back to the middle is not a push the other way.
+                if (Mathf.Abs(now) <= zone || moved * now < 0) return 0;
+                // A stick that rests near one end has less way to go on that side.
+                float way = 1 - rest * Mathf.Sign(moved);
+                if (way < 0.05f) return 0;
+                zone = Mathf.Min(zone, way * 0.7f);
+                return Mathf.Sign(moved) * Mathf.Clamp01((Mathf.Abs(moved) - zone) / (way - zone));
+            }
+        }
 
         /// <summary>Steps of a mouse wheel, up is positive.</summary>
         public static float MenuScroll
@@ -107,10 +156,9 @@ namespace QuietAgent.Modules
                     float turned = mouse == null || !Application.isFocused ? 0 : mouse.scroll.ReadValue().y;
                     return turned == 0 ? 0 : Mathf.Sign(turned);
                 }
-                if (Hands == null) return 0;
-                float left = Hands.leftControllerPrimary2DAxis.y, right = Hands.rightControllerPrimary2DAxis.y;
-                float stick = Mathf.Abs(left) > Mathf.Abs(right) ? left : right;
-                return Mathf.Abs(stick) < 0.3f ? 0 : stick * 15 * Time.unscaledDeltaTime;
+                if (Hands == null || !StickScrolls) return 0;
+                float left = sticks[0].Read(Hands.leftControllerPrimary2DAxis.y), right = sticks[1].Read(Hands.rightControllerPrimary2DAxis.y);
+                return (Mathf.Abs(left) > Mathf.Abs(right) ? left : right) * 15 * Time.unscaledDeltaTime;
             }
         }
     }

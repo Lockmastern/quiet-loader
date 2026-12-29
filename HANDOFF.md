@@ -42,13 +42,18 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 | Drawing | eframe + wgpu (DX12) | egui triangles drawn on the CPU (`src/lite/paint.rs`), shown with GDI |
 | Memory | About 200 MB, mostly the graphics driver | About 10 MB |
 
-- `cargo build --release` builds lite. The features exclude each other, so glass needs `--no-default-features --features glass`.
+- `cargo build --release` builds lite.
 - Pages and `app.rs` are shared. Only the look differs: `src/ui/glass` and `src/ui/lite` export the same names.
 - Lite draws a frame only when something changed. `src/lite/main.rs` is its window loop.
-- Lite sounds are in `src/ui/lite/sound.rs`: startup and tab changes. Buttons and toggles are silent on purpose, because I am still choosing a click sound. Keep Microsoft's recordings out of the repo.
+- Sounds are in `src/ui/lite/sound.rs`. It changes the samples to set the volume, because `PlaySoundW` has none. The click comes from `crates/app/assets/local/click.wav`, which git ignores and `build.rs` puts in the program if it is there. Keep that file and Microsoft's recordings out of the repo.
+- Colors: draw only with `look()` from `src/ui/lite/theme.rs`, never with fixed colors. It works out all shades from the five colors in `src/themes.rs`. `theme::choose` runs at the start of every frame, because the window and the menu in the game can have different themes.
+- Configs and own themes are in `settings.rs`. Built-in themes have id 0 and are told apart by name. Configs keep a copy of their theme, but the newest version of it wins.
+- The glass version no longer compiles, because the shared pages now use `look()`.
 - Finished programs go in `dist/`, which git ignores.
 
 ## In-game menu
+
+The panel uses the normal depth test, so hands and bodies cover it. `Menu.Fit` moves it closer when a wall is in the way. `Controls.Stick` takes drift out of stick scrolling.
 
 Y opens it. It is the real `App`, drawn a second time: `src/lite/panel.rs` has its own egui context and picture, and `ui/keyboard.rs` is the keyboard under it. Pictures go to the game through shared memory with a random name (number, width, two heights, then two pictures used in turn). The game reports the pointer in picture pixels over the pipe. `agent/Features/Menu.cs` shows the picture, `Modules/Finger.cs` aims the ray and `Modules/Input.cs` reads all buttons. Modules must read buttons through `Controls`, which stays silent while the menu is open.
 

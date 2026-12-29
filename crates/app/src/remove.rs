@@ -8,7 +8,7 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 /// The sound files a user can put next to the program. The folder goes too if nothing else is in it.
 pub fn sounds(program: &Path) -> Result<()> {
     let folder = program.with_file_name("sounds");
-    for name in ["startup.wav", "tab.wav"] {
+    for name in ["startup.wav", "tab.wav", "click.wav"] {
         match std::fs::remove_file(folder.join(name)) {
             Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -43,7 +43,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("quiet loader & (remove) {}", std::process::id()));
         let (program, sounds_dir) = (dir.join("quiet.exe"), dir.join("sounds"));
         std::fs::create_dir_all(&sounds_dir).unwrap();
-        for file in ["quiet.exe", "friend.txt", "sounds/startup.wav", "sounds/song.wav"] {
+        for file in ["quiet.exe", "friend.txt", "sounds/startup.wav", "sounds/click.wav", "sounds/song.wav"] {
             std::fs::write(dir.join(file), "").unwrap();
         }
         sounds(&program).unwrap();

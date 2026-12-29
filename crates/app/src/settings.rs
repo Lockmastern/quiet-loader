@@ -1,4 +1,5 @@
 //! Settings kept in %APPDATA%\QuietLoader\settings.json.
+use crate::themes::Theme;
 use protocol::Weather;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,8 +31,28 @@ pub struct Settings {
     /// Top right, top left, bottom right, bottom left.
     pub notice_corner: u8,
     pub notice_seconds: f32,
+    /// 0 is silent. The same goes for the other volumes.
+    pub notice_volume: f32,
+    pub startup_volume: f32,
+    pub tab_volume: f32,
+    pub click_volume: f32,
+    /// The stick scrolls the menu in the game.
+    pub stick_scroll: bool,
+    /// How far the stick has to move first, up to 1.
+    pub dead_zone: f32,
+    /// 1 is the normal size of the menu in the game.
+    pub menu_size: f32,
+    pub theme: Theme,
+    /// For the menu in the game. `None` uses the same one.
+    pub game_theme: Option<Theme>,
+    /// The user's own.
+    pub themes: Vec<Theme>,
+    pub configs: Vec<Config>,
+    /// Only read, from 0.2.0.
+    #[serde(skip_serializing)]
+    pub presets: Vec<Option<Config>>,
+    #[serde(skip_serializing)]
     pub notice_sound: bool,
-    pub presets: [Option<Preset>; 3],
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
 }
@@ -55,44 +76,109 @@ impl Default for Settings {
             notices: true,
             notice_corner: 0,
             notice_seconds: 5.0,
+            notice_volume: 0.0,
+            startup_volume: 1.0,
+            tab_volume: 1.0,
+            click_volume: 0.7,
+            stick_scroll: true,
+            dead_zone: 0.35,
+            menu_size: 1.0,
+            theme: Theme::default(),
+            game_theme: None,
+            themes: Vec::new(),
+            configs: Vec::new(),
+            presets: Vec::new(),
             notice_sound: false,
-            presets: Default::default(),
             modules: BTreeMap::new(),
         }
     }
 }
 
-/// Everything that changes the game, saved to be used again.
+/// Everything that changes the game and the looks, saved to be used again.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Preset {
+pub struct Config {
+    pub name: String,
     pub fps_cap: Option<i32>,
     pub render_scale: Option<f32>,
     pub quality: Option<i32>,
     pub time: Option<i32>,
     pub weather: Weather,
     pub modules: BTreeMap<String, f32>,
+    /// `None` leaves the looks alone. Configs from 0.2.0 have none.
+    pub theme: Option<Theme>,
+    pub game_theme: Option<Theme>,
 }
 
 impl Settings {
-    pub fn preset(&self) -> Preset {
-        Preset {
+    /// How everything is now.
+    pub fn config(&self, name: String) -> Config {
+        Config {
+            name,
             fps_cap: self.fps_cap,
             render_scale: self.render_scale,
             quality: self.quality,
             time: self.time,
             weather: self.weather,
             modules: self.modules.clone(),
+            theme: Some(self.theme.clone()),
+            game_theme: self.game_theme.clone(),
         }
     }
 
-    pub fn use_preset(&mut self, preset: Preset) {
-        self.fps_cap = preset.fps_cap;
-        self.render_scale = preset.render_scale;
-        self.quality = preset.quality;
-        self.time = preset.time;
-        self.weather = preset.weather;
-        self.modules = preset.modules;
+    pub fn use_config(&mut self, config: Config) {
+        self.fps_cap = config.fps_cap;
+        self.render_scale = config.render_scale;
+        self.quality = config.quality;
+        self.time = config.time;
+        self.weather = config.weather;
+        self.modules = config.modules;
+        if let Some(theme) = config.theme {
+            self.theme = self.newest(theme);
+            self.game_theme = config.game_theme.map(|theme| self.newest(theme));
+        }
+    }
+
+    pub fn free_config_name(&self) -> String {
+        let taken = |name: &String| self.configs.iter().any(|c| c.name == *name);
+        (1..).map(|i| format!("Config {i}")).find(|name| !taken(name)).expect("numbers do not run out")
+    }
+
+    /// The user may have changed a theme since a config was saved, or deleted it, which brings it back.
+    fn newest(&mut self, theme: Theme) -> Theme {
+        if let Some(known) = self.themes.iter().find(|t| t.is(&theme)) {
+            return known.clone();
+        }
+        if theme.id != 0 {
+            self.themes.push(theme.clone());
+        }
+        theme
+    }
+
+    pub fn theme_for(&self, in_game: bool) -> &Theme {
+        self.game_theme.as_ref().filter(|_| in_game).unwrap_or(&self.theme)
+    }
+
+    /// Makes a copy of the theme in use that can be changed, and uses it.
+    pub fn new_theme(&mut self) {
+        let saved = self.configs.iter().flat_map(|c| c.theme.iter().chain(&c.game_theme));
+        let last = self.themes.iter().chain(saved).chain([&self.theme]).map(|t| t.id).max().unwrap_or(0);
+        self.theme = self.theme.copy(last + 1);
+        self.themes.push(self.theme.clone());
+    }
+
+    /// Changes one of the user's own themes everywhere it is used.
+    pub fn edit_theme(&mut self, theme: Theme) {
+        let used = [&mut self.theme].into_iter().chain(&mut self.game_theme).chain(&mut self.themes);
+        used.filter(|t| t.is(&theme)).for_each(|t| t.clone_from(&theme));
+    }
+
+    pub fn delete_theme(&mut self, theme: &Theme) {
+        self.themes.retain(|t| !t.is(theme));
+        self.game_theme.take_if(|t| t.is(theme));
+        if self.theme.is(theme) {
+            self.theme = Theme::default();
+        }
     }
 }
 
@@ -112,6 +198,13 @@ pub fn load(path: &Path) -> Settings {
     // Up to 0.1.5, ESP was only boxes. They are the first type now.
     if settings.modules.remove("player_boxes").is_some() {
         settings.modules.entry("esp".into()).or_insert(0.0);
+    }
+    // 0.2.0 had three presets without names, and one volume for notifications.
+    for (i, preset) in std::mem::take(&mut settings.presets).into_iter().enumerate() {
+        settings.configs.extend(preset.map(|p| Config { name: format!("Preset {}", i + 1), ..p }));
+    }
+    if std::mem::take(&mut settings.notice_sound) {
+        settings.notice_volume = 0.7;
     }
     settings
 }
@@ -150,13 +243,44 @@ mod tests {
         assert_eq!(load(&path), Settings { fps_cap: Some(60), ..Default::default() });
         assert!(load(&path).game_menu && !load(&path).panic_key, "files from before 0.1.9");
         let old = load(&path);
-        assert!(old.notices && !old.start_minimized && old.presets == [None, None, None], "files from before 0.2.0");
+        assert!(old.notices && !old.start_minimized && old.configs.is_empty(), "files from before 0.2.0");
+        let presets = r#"{"notice_sound":true,"presets":[null,{"fps_cap":90,"modules":{"fly":10.0}},null]}"#;
+        std::fs::write(&path, presets).unwrap();
+        let old = load(&path);
+        assert_eq!((old.configs.len(), old.configs[0].name.as_str(), old.configs[0].fps_cap), (1, "Preset 2", Some(90)));
+        assert!(old.configs[0].theme.is_none() && old.notice_volume > 0.0);
+        save(&path, &old).unwrap();
+        assert_eq!(load(&path), old, "converted once");
         std::fs::write(&path, r#"{"modules":{"player_boxes":1.0}}"#).unwrap();
         assert_eq!(load(&path).modules, [("esp".to_string(), 0.0)].into());
         std::fs::write(&path, "{broken").unwrap();
         assert_eq!(load(&path), Settings::default());
         assert!(dir.join("settings.json.bad").exists());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn own_themes() {
+        let mut s = Settings::default();
+        s.new_theme();
+        s.new_theme();
+        assert_eq!((s.theme.id, s.themes.len()), (2, 2));
+        s.game_theme = Some(s.themes[0].clone());
+        s.modules.insert("fly".into(), 10.0);
+        let config = s.config("A".into());
+        s.configs.push(config.clone());
+        s.edit_theme(Theme { accent: [1, 2, 3], ..s.themes[0].clone() });
+        assert_eq!((s.theme_for(true).accent, s.theme_for(false).accent), ([1, 2, 3], Theme::default().accent));
+        s.use_config(config.clone());
+        assert_eq!(s.theme_for(true).accent, [1, 2, 3], "the newest colors");
+        for theme in s.themes.clone() {
+            s.delete_theme(&theme);
+        }
+        assert_eq!((&s.theme, s.game_theme.is_none(), s.themes.len()), (&Theme::default(), true, 0));
+        s.new_theme();
+        assert_eq!(s.theme.id, 3, "numbers in saved configs are taken");
+        s.use_config(config);
+        assert_eq!((s.theme.id, s.themes.len()), (2, 3), "the config brings its themes back");
     }
 
     #[test]

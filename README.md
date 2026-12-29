@@ -20,26 +20,38 @@ open, but it can be minimized. Only you can see the menu.
 |---|---|---|
 | Point | A ray from your right index finger | Mouse |
 | Click, drag sliders | Right trigger | Left mouse button |
-| Scroll | Stick up or down | Mouse wheel |
+| Scroll | Drag the page with the trigger, hold an arrow at the top right, or stick | Mouse wheel, or the same |
 | Type a room code | Small keyboard below the menu, shown when you click the text box | Same |
 
 The X closes only the menu in the game. While it is open, buttons do not trigger modules. You can turn it off on the Misc tab.
 
+To scroll, hold the trigger and drag the page, hold one of the two arrows at the top right, or use a stick.
+If a worn stick reports a push that nobody makes, its position when the menu opens counts as its middle.
+Misc > Menu sets how far the stick has to move, how large the menu is, and turns stick scrolling off.
+
 ### Notifications
 
 Small cards in a corner of your view show joins, tags, modules that turn on, off or pause, and errors, without opening
-the menu. Only you see them. The Misc tab sets the corner, the time, a soft sound, and turns them off.
+the menu. Only you see them. The Misc tab sets the corner, the time and the volume, and turns them off.
 
 ### The window
 
 It does not need BepInEx or any other mod loader, and it also works next to them.
 
-The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory, and a few MB more while the in-game menu is open. It plays a
-sound when it starts and when you switch tabs, using the first one it finds:
+The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory, and a few MB more while the in-game menu is open.
 
-1. Your own `sounds\startup.wav` and `sounds\tab.wav`, in a `sounds` folder next to the exe.
-2. `Windows XP Print complete.wav` and `Windows XP Ding.wav` in `C:\Windows\Media`.
-3. The print and ding sounds of your Windows version.
+**Themes.** Misc > Theme has eight color schemes. New theme makes a copy whose five colors and edges you
+can change, by hand or in VR. The menu in the game can have a theme of its own. If a text color could not
+be read on its background, a similar one is used.
+
+**Configs.** Misc > Configs saves your modules with their sliders, the performance and sky settings and the
+theme under a name, as many as you like.
+
+**Sounds.** Misc > Sounds has a volume for startup, tabs, clicks and notifications. The first file found is played:
+
+1. Your own `sounds\startup.wav`, `sounds\tab.wav` and `sounds\click.wav`, in a `sounds` folder next to the exe.
+2. For clicks, `crates/app/assets/local/click.wav`, if it was there when the program was built. It is not in this repository.
+3. Sounds that Windows has in `C:\Windows\Media`, such as the XP print and ding sounds.
 
 | Tab | What it does |
 |---|---|
@@ -49,14 +61,14 @@ sound when it starts and when you switch tabs, using the first one it finds:
 | Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
 | Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer |
 | Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
-| Misc | In-game menu, always on top, start minimized, notifications, three presets for every switch and slider, controller vibration, music volume, break reminder, lag warning, controller battery warning |
+| Misc | Configs, themes, sound volumes, in-game menu, always on top, start minimized, notifications, controller vibration, music volume, break reminder, lag warning, controller battery warning |
 | Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
 Unload it stays unloaded until the game restarts or you press Load.
 
 **Clean Traces** unloads the menu, deletes `%APPDATA%\QuietLoader` and clears the log. **Self Destruct** does the
-same, then deletes `startup.wav` and `tab.wav` in the `sounds` folder and the exe itself. Both remove only
+same, then deletes `startup.wav`, `tab.wav` and `click.wav` in the `sounds` folder and the exe itself. Both remove only
 Quiet Loader's own files. Records kept by Windows or the game stay.
 
 **Panic key** (F8) switches every module off and minimizes the window. **Streamer mode** hides player names and room

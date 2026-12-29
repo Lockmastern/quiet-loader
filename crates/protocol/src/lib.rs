@@ -74,12 +74,13 @@ pub enum Command {
     /// `None` switches the module off.
     SetModule { module: String, value: Option<f32> },
     /// Whether the menu may open in the game.
-    SetMenu { enabled: bool },
+    /// `dead_zone` is how far a stick has to move to scroll, up to 1. `accent` colors the pointer.
+    SetMenu { enabled: bool, stick: bool, dead_zone: f32, size: f32, accent: [u8; 3] },
     /// The shared memory that holds the menu's picture. See `crates/app/src/lite/panel.rs`.
     MenuPicture { name: String },
     CloseMenu,
     /// A card in the user's view. `corner`: top right, top left, bottom right, bottom left.
-    Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, sound: bool },
+    Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, volume: f32 },
     Unload,
 }
 
@@ -271,12 +272,12 @@ mod tests {
     #[test]
     fn notifications() {
         let command =
-            Command::Notify { kind: NoticeKind::On, text: "Fly: on".into(), corner: 1, seconds: 5.0, sound: false };
+            Command::Notify { kind: NoticeKind::On, text: "Fly: on".into(), corner: 1, seconds: 5.0, volume: 0.5 };
         let json = serde_json::to_value(&command).unwrap();
         // Read by agent/Features/Notifications.cs.
         assert_eq!(
             json,
-            serde_json::json!({"cmd":"notify","kind":"on","text":"Fly: on","corner":1,"seconds":5.0,"sound":false})
+            serde_json::json!({"cmd":"notify","kind":"on","text":"Fly: on","corner":1,"seconds":5.0,"volume":0.5})
         );
     }
 

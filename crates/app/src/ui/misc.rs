@@ -1,37 +1,113 @@
-//! The Misc tab: Quiet Loader's own switches, then the modules.
+//! The Misc tab: Quiet Loader's own pages, then the modules.
+use super::theme::*;
 use super::visuals::{self, pick};
-use super::widgets::{caption, card, divider, row, slider, toggle};
-use super::{modules, presets};
+use super::widgets::{button_edge, caption, card, divider, pressed, row, slider, toggle};
+use super::{configs, looks, modules, sound};
 use crate::app::{App, Status};
-use egui::Ui;
+use egui::{Button, Response, RichText, Ui};
 use protocol::{Category, NoticeKind};
 
+type Page = (&'static str, fn(&mut App, &mut Ui));
+const PAGES: [Page; 6] = [
+    ("Configs", configs::show),
+    ("Theme", looks::show),
+    ("Sounds", sounds),
+    ("Menu", menu),
+    ("Notifications", notices),
+    // Last, because it needs the game.
+    ("Modules", |app, ui| modules::groups(app, ui, Category::Misc)),
+];
+
 pub fn show(app: &mut App, ui: &mut Ui) {
-    own(app, ui);
-    modules::groups(app, ui, Category::Misc);
+    let pages = if app.status() == Status::Connected { &PAGES[..] } else { &PAGES[..PAGES.len() - 1] };
+    app.misc = app.misc.min(pages.len() - 1);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (i, (name, _)) in pages.iter().enumerate() {
+            if i == app.misc {
+                let response = ui.add(Button::new(RichText::new(*name).color(look().on_accent)).fill(look().accent));
+                pressed(ui.painter(), response.rect);
+            } else {
+                let response = ui.add(Button::new(*name));
+                button_edge(ui, &response);
+                if response.clicked() {
+                    app.misc = i;
+                }
+            }
+        }
+    });
+    ui.add_space(6.0);
+    pages[app.misc].1(app, ui);
 }
 
-/// The switches that also work without the game.
-pub fn own(app: &mut App, ui: &mut Ui) {
-    caption(ui, "Quiet Loader");
+fn menu(app: &mut App, ui: &mut Ui) {
+    let s = &mut app.settings;
+    caption(ui, "Menu in the game");
     card(ui, |ui| {
         let about = "Press Y for this window inside the game. Point with your right hand, click with the trigger";
-        let menu = row(ui, "In-game menu", about, |ui| toggle(ui, &mut app.settings.game_menu, "In-game menu"));
-        if menu.changed() && app.status() == Status::Connected {
-            app.allow_menu();
+        row(ui, "In-game menu", about, |ui| toggle(ui, &mut s.game_menu, "In-game menu"));
+        divider(ui);
+        percent(ui, "Size", "", &mut s.menu_size, 60.0..=140.0);
+        divider(ui);
+        let about = "You can also hold the trigger and drag the page, or use the arrows at the top right";
+        row(ui, "Scroll with the stick", about, |ui| toggle(ui, &mut s.stick_scroll, "Scroll with the stick"));
+        if s.stick_scroll {
+            divider(ui);
+            percent(ui, "Dead zone", "How far the stick has to move first. Raise it if the page moves by itself", &mut s.dead_zone, 10.0..=90.0);
         }
-        divider(ui);
-        row(ui, "Always on top", "Keeps this window above the game", |ui| {
-            toggle(ui, &mut app.settings.on_top, "Always on top")
-        });
-        divider(ui);
-        row(ui, "Start minimized", "Opens in the taskbar", |ui| {
-            toggle(ui, &mut app.settings.start_minimized, "Start minimized")
-        });
     });
     ui.add_space(12.0);
-    notices(app, ui);
-    presets::show(app, ui);
+    caption(ui, "This window");
+    card(ui, |ui| {
+        row(ui, "Always on top", "Keeps this window above the game", |ui| toggle(ui, &mut s.on_top, "Always on top"));
+        divider(ui);
+        row(ui, "Start minimized", "Opens in the taskbar", |ui| toggle(ui, &mut s.start_minimized, "Start minimized"));
+    });
+}
+
+fn percent(ui: &mut Ui, name: &str, about: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
+    row(ui, name, about, |ui| {
+        let mut shown = (*value * 100.0).round();
+        let edit = slider(ui, &mut shown, range, 1.0, "%");
+        if edit.changed() {
+            *value = shown / 100.0;
+        }
+        edit
+    })
+}
+
+fn sounds(app: &mut App, ui: &mut Ui) {
+    caption(ui, "Sounds");
+    let mut hear: Option<fn()> = None;
+    let mut toast = false;
+    card(ui, |ui| {
+        let s = &mut app.settings;
+        for (i, (name, value, sound)) in [
+            ("Startup", &mut s.startup_volume, sound::startup as fn()),
+            ("Tabs", &mut s.tab_volume, sound::tab),
+            ("Clicks", &mut s.click_volume, sound::click),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if i > 0 {
+                divider(ui);
+            }
+            if visuals::finished(&percent(ui, name, "", value, 0.0..=100.0)) {
+                hear = Some(sound);
+            }
+        }
+        divider(ui);
+        let about = "Played by the game, with each one";
+        toast = visuals::finished(&percent(ui, "Notifications", about, &mut s.notice_volume, 0.0..=100.0));
+    });
+    if let Some(sound) = hear {
+        sound::set_volumes(&app.settings);
+        sound();
+    }
+    if toast {
+        app.toast(NoticeKind::Info, TRY);
+    }
 }
 
 const TRY: &str = "Notifications look like this";
@@ -59,16 +135,12 @@ fn notices(app: &mut App, ui: &mut Ui) {
             let edit = slider(ui, &mut app.settings.notice_seconds, 2.0..=15.0, 1.0, " s");
             finished = visuals::finished(&edit);
         });
-        divider(ui);
-        row(ui, "Sound", "A soft tone with each one", |ui| toggle(ui, &mut app.settings.notice_sound, "Sound"));
     });
     let now = &app.settings;
     let changed = now.notices != before.notices
-        || now.notice_corner != before.notice_corner
-        || now.notice_sound != before.notice_sound;
+        || now.notice_corner != before.notice_corner;
     // Shows what the change looks like.
     if changed || finished {
         app.toast(NoticeKind::Info, TRY);
     }
-    ui.add_space(12.0);
 }

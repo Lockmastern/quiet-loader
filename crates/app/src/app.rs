@@ -2,7 +2,7 @@
 use crate::hotkey::Hotkey;
 use crate::ipc::{Event, Session};
 use crate::remove;
-use crate::settings::{self, Preset, Settings};
+use crate::settings::{self, Config, Settings};
 use crate::ui;
 use injector::process::Scan;
 use protocol::{Command, Envelope, Hello, Message, NoticeKind, State, Weather, PROTOCOL_VERSION};
@@ -24,6 +24,7 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
 /// Loading into a game that has only just started could crash it.
 const GAME_START: Duration = Duration::from_secs(15);
+const MENU_EVERY: Duration = Duration::from_millis(150);
 const AUTO_TRIES: u32 = 3;
 const AUTO_RETRY: Duration = Duration::from_secs(10);
 /// How long the game gets to put its settings back before Quiet Loader deletes itself.
@@ -102,6 +103,11 @@ pub struct App {
     /// The button in the Stealth tab that is asking whether you are sure.
     pub confirm: Option<Removal>,
     pub game_menu: GameMenu,
+    menu_sent: Option<(Command, Instant)>,
+    /// The page of the Misc tab.
+    pub misc: usize,
+    /// Typed for the next config.
+    pub config_name: String,
     /// Everyone met so far, for streamer mode.
     names: Vec<String>,
     codes: Vec<String>,
@@ -160,6 +166,9 @@ impl App {
             room_input: String::new(),
             confirm: None,
             game_menu: GameMenu::default(),
+            menu_sent: None,
+            misc: 0,
+            config_name: String::new(),
             names: Vec::new(),
             codes: Vec::new(),
             hotkey: None,
@@ -242,26 +251,36 @@ impl App {
             text: self.shown(text).replace('\u{2022}', "*"), // The game's font has no bullets.
             corner: s.notice_corner,
             seconds: s.notice_seconds,
-            sound: s.notice_sound,
+            volume: s.notice_volume.powi(2),
         })
     }
 
-    pub fn save_preset(&mut self, slot: usize) {
-        self.settings.presets[slot] = Some(self.settings.preset());
-        self.notify(false, format!("Saved as preset {}", slot + 1));
+    /// Adds a config, or replaces the one at `slot`.
+    pub fn save_config(&mut self, slot: Option<usize>) {
+        let name = match slot {
+            Some(slot) => self.settings.configs[slot].name.clone(),
+            None => std::mem::take(&mut self.config_name).trim().to_owned(),
+        };
+        let name = if name.is_empty() { self.settings.free_config_name() } else { name };
+        let config = self.settings.config(name.clone());
+        match slot {
+            Some(slot) => self.settings.configs[slot] = config,
+            None => self.settings.configs.push(config),
+        }
+        self.notify(false, format!("Config \"{name}\" saved"));
     }
 
-    /// Everything that is not in the preset goes back to normal.
-    pub fn use_preset(&mut self, slot: usize) {
-        let Some(preset) = self.settings.presets[slot].clone() else { return };
-        let before = self.settings.preset();
-        self.settings.use_preset(preset.clone());
+    /// Everything that is not in the config goes back to normal.
+    pub fn use_config(&mut self, slot: usize) {
+        let Some(config) = self.settings.configs.get(slot).cloned() else { return };
+        let before = self.settings.config(String::new());
+        self.settings.use_config(config.clone());
         if self.connected {
-            for command in changes(&before, &preset) {
-                self.send("Preset", command);
+            for command in changes(&before, &config) {
+                self.send("Config", command);
             }
         }
-        self.notify(false, format!("Preset {} is on", slot + 1));
+        self.notify(false, format!("Config \"{}\" is on", config.name));
     }
 
     pub fn send(&mut self, label: impl Into<String>, command: Command) {
@@ -280,8 +299,22 @@ impl App {
         self.send("", command);
     }
 
-    pub fn allow_menu(&mut self) {
-        self.send_quietly(Command::SetMenu { enabled: self.settings.game_menu });
+    /// Tells the game about changes to the menu.
+    fn allow_menu(&mut self) {
+        let s = &self.settings;
+        let command = Command::SetMenu {
+            enabled: s.game_menu,
+            stick: s.stick_scroll,
+            dead_zone: s.dead_zone,
+            size: s.menu_size,
+            accent: s.theme_for(true).pointer(),
+        };
+        // A slider changes many times a second.
+        let news = self.menu_sent.as_ref().is_none_or(|(sent, at)| *sent != command && at.elapsed() > MENU_EVERY);
+        if self.connected && news {
+            self.menu_sent = Some((command.clone(), Instant::now()));
+            self.send_quietly(command);
+        }
     }
 
     /// Tells the game where to find the menu's picture.
@@ -529,6 +562,7 @@ impl App {
                     self.settings.modules.clear(); // They are all off now.
                 }
                 self.hello = Some(hello);
+                self.menu_sent = None;
                 self.allow_menu();
                 if self.tab == Tab::Log {
                     self.tab = Tab::Dashboard;
@@ -644,6 +678,7 @@ impl App {
         self.poll_join();
         self.auto_load();
         self.poll_window(ctx);
+        self.allow_menu();
         self.poll_leaving(ctx);
         if self.notice.as_ref().is_some_and(|(at, ..)| at.elapsed() > Duration::from_secs(8)) {
             self.notice = None;
@@ -665,7 +700,7 @@ impl App {
 }
 
 /// What to send to get from one set of settings to another.
-fn changes(before: &Preset, after: &Preset) -> Vec<Command> {
+fn changes(before: &Config, after: &Config) -> Vec<Command> {
     let mut commands = Vec::new();
     if before.fps_cap != after.fps_cap {
         commands.push(Command::SetFpsCap { value: after.fps_cap });
@@ -766,19 +801,21 @@ mod tests {
     }
 
     #[test]
-    fn presets_send_only_what_changes() {
+    fn configs_send_only_what_changes() {
         let mut app = App::new(&egui::Context::default(), false);
         app.settings_path = None;
         app.settings = Settings::default();
         app.settings.modules = [("fly".into(), 10.0), ("gravity".into(), 50.0)].into();
         app.settings.time = Some(3);
-        app.save_preset(1);
-        let saved = app.settings.preset();
+        app.save_config(None);
+        let saved = app.settings.configs[0].clone();
+        assert_eq!(saved.name, "Config 1");
         app.settings.modules = [("gravity".into(), 50.0), ("dash".into(), 12.0)].into();
         app.settings.time = None;
-        app.use_preset(0);
-        assert_ne!(app.settings.preset(), saved, "an empty slot does nothing");
-        let sent = changes(&app.settings.preset(), &saved);
+        app.settings.theme = crate::themes::built_in().remove(1);
+        app.use_config(7);
+        assert_eq!(app.settings.time, None, "no such config");
+        let sent = changes(&app.settings.config(String::new()), &saved);
         assert_eq!(
             sent,
             [
@@ -787,8 +824,14 @@ mod tests {
                 Command::SetModule { module: "fly".into(), value: Some(10.0) },
             ]
         );
-        app.use_preset(1);
-        assert_eq!(app.settings.preset(), saved);
+        app.use_config(0);
+        assert_eq!(app.settings.config("Config 1".into()), saved);
+        app.config_name = " Fast ".into();
+        app.save_config(None);
+        app.settings.time = None;
+        app.save_config(Some(1));
+        let names: Vec<_> = app.settings.configs.iter().map(|c| (c.name.as_str(), c.time)).collect();
+        assert_eq!(names, [("Config 1", Some(3)), ("Fast", None)]);
     }
 
     #[test]
