@@ -2,8 +2,8 @@
 use super::theme::*;
 use super::widgets::{icon, icons};
 use egui::{
-    epaint::EllipseShape, pos2, vec2, Align2, Color32, Id, Pos2, Rect, Response, Role, Sense, Shape, Slider, Stroke,
-    TextStyle, Ui, WidgetInfo,
+    emath::GuiRounding as _, epaint::EllipseShape, pos2, vec2, Align2, Color32, ColorImage, Context, Id, Pos2, Rect,
+    Response, Role, Sense, Shape, Slider, Stroke, TextStyle, TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
 };
 use protocol::{Command, Platform, Player};
 
@@ -11,8 +11,8 @@ const BAR: f32 = 104.0;
 /// How long a volume you just set wins over what the game reports.
 const SETTLE: f64 = 0.6;
 
-fn picture(ui: &mut Ui, size: f32, name: &str) -> (Pos2, Response) {
-    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+fn picture(ui: &mut Ui, size: Vec2, name: &str) -> (Pos2, Response) {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, name));
     (rect.center(), response.on_hover_text(name))
 }
@@ -25,7 +25,7 @@ fn color_code(color: [u8; 3]) -> String {
 /// A gorilla's head in the player's color.
 pub fn monke(ui: &mut Ui, color: Option<[u8; 3]>) {
     let name = color.map_or("Color not known yet".into(), |c| format!("Color {}", color_code(c)));
-    let (c, _) = picture(ui, 24.0, &name);
+    let (c, _) = picture(ui, vec2(24.0, 24.0), &name);
     let [r, g, b] = color.unwrap_or([128; 3]);
     let fur = Color32::from_rgb(r, g, b);
     let edge = Stroke::new(1.0, Color32::from_gray(if u32::from(r) + u32::from(g) + u32::from(b) < 120 { 120 } else { 40 }));
@@ -47,45 +47,47 @@ pub fn monke(ui: &mut Ui, color: Option<[u8; 3]>) {
     ]);
 }
 
+const LOGOS: [&[u8]; 3] = [
+    include_bytes!("../../assets/quest.png"),
+    include_bytes!("../../assets/steam.png"),
+    include_bytes!("../../assets/meta.png"),
+];
+/// The widest logo, so names line up.
+const LOGO_SPACE: Vec2 = vec2(36.0, 24.0);
+
+/// Pixel art, one point per pixel. Loaded when first needed.
+fn logos(ctx: &Context) -> [TextureHandle; 3] {
+    let id = Id::unique("platform logos");
+    if let Some(logos) = ctx.data(|d| d.get_temp(id)) {
+        return logos;
+    }
+    let logos = LOGOS.map(|bytes| {
+        let (size, rgba) = super::read_png(bytes);
+        ctx.load_texture("platform", ColorImage::from_rgba_unmultiplied(size, &rgba), TextureOptions::LINEAR)
+    });
+    ctx.data_mut(|d| d.insert_temp(id, logos.clone()));
+    logos
+}
+
 pub fn platform(ui: &mut Ui, platform: Platform, guess: bool) {
-    let name = match platform {
-        Platform::Quest => "Quest",
-        Platform::Steam => "SteamVR",
-        Platform::MetaPc => "MetaVR (PC)",
-        Platform::Unknown => "Platform not known",
+    let (name, logo) = match platform {
+        Platform::Quest => ("Quest", Some(0)),
+        Platform::Steam => ("SteamVR", Some(1)),
+        Platform::MetaPc => ("MetaVR (PC)", Some(2)),
+        Platform::Unknown => ("Platform not known", None),
     };
-    let probably = if guess && platform != Platform::Unknown { "Probably " } else { "" };
-    let (c, _) = picture(ui, 20.0, &format!("{probably}{name}"));
+    let probably = if guess && logo.is_some() { "Probably " } else { "" };
+    let (c, _) = picture(ui, LOGO_SPACE, &format!("{probably}{name}"));
     let painter = ui.painter();
-    match platform {
-        // Goggles seen from the front, with a gap for the nose and the strap at both sides.
-        Platform::Quest => {
-            let strap = [c + vec2(-10.0, 0.0), c + vec2(10.0, 0.0)];
-            painter.line_segment(strap, Stroke::new(3.0, TEXT_DIM));
-            painter.rect_filled(Rect::from_center_size(c, vec2(16.0, 11.0)), 4.0, TEXT);
-            painter.circle_filled(c + vec2(0.0, 6.0), 2.8, WELL);
-        }
-        // A crank with two joints on a disc.
-        Platform::Steam => {
-            painter.circle_filled(c, 8.5, Color32::from_rgb(23, 60, 100));
-            let (big, small) = (c + vec2(2.6, -2.4), c + vec2(-2.8, 3.2));
-            painter.line_segment([c + vec2(-8.0, 0.8), small], Stroke::new(2.4, Color32::WHITE));
-            painter.line_segment([small, big], Stroke::new(2.4, Color32::WHITE));
-            painter.circle_filled(small, 2.3, Color32::WHITE);
-            painter.circle(big, 2.9, Color32::from_rgb(23, 60, 100), Stroke::new(1.5, Color32::WHITE));
-        }
-        // A loop.
-        Platform::MetaPc => {
-            let point = |i: i32| {
-                let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
-                let k = 1.0 + sin * sin;
-                c + vec2(8.5 * cos / k, 13.0 * sin * cos / k)
-            };
-            painter.add(Shape::closed_line((0..32).map(point).collect(), Stroke::new(2.2, Color32::from_rgb(0, 100, 224))));
-        }
-        Platform::Unknown => {
-            painter.text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), TEXT_DIM);
-        }
+    if let Some(i) = logo {
+        let logo = &logos(ui.ctx())[i];
+        let size = logo.resolution_vec2();
+        // On whole pixels, so the picture stays sharp.
+        let corner = (c - size / 2.0).round_to_pixels(painter.pixels_per_point());
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.image(logo.id(), Rect::from_min_size(corner, size), whole, Color32::WHITE);
+    } else {
+        painter.text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), TEXT_DIM);
     }
 }
 
@@ -193,7 +195,7 @@ fn draw_bar(ui: &Ui, rect: Rect, volume: f32, level: f32, muted: bool) {
 mod tests {
     use super::super::widgets::tests::{frame, press};
     use super::*;
-    use egui::{Context, Event};
+    use egui::Event;
 
     #[test]
     fn the_voice_never_passes_the_volume() {
@@ -205,6 +207,15 @@ mod tests {
             }
         }
         assert_eq!(ends(0.5, 1.0, false).1, 0.5);
+    }
+
+    #[test]
+    fn logos_fit_their_space() {
+        for bytes in LOGOS {
+            let ([width, height], rgba) = super::super::read_png(bytes);
+            assert!(width as f32 <= LOGO_SPACE.x && height as f32 <= LOGO_SPACE.y);
+            assert_eq!(rgba.len(), width * height * 4);
+        }
     }
 
     #[test]

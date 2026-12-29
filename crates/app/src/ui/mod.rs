@@ -43,16 +43,20 @@ const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
 
+/// The size and RGBA pixels of a built-in picture.
+fn read_png(bytes: &[u8]) -> ([usize; 2], Vec<u8>) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().expect("a valid PNG");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("a small picture")];
+    let info = reader.next_frame(&mut pixels).expect("a valid PNG");
+    ([info.width as usize, info.height as usize], pixels)
+}
+
 /// The logo at the size it is shown, also used as the window's icon.
 pub fn logo() -> egui::IconData {
     const SIZE: usize = 64;
-    let mut reader = png::Decoder::new(std::io::Cursor::new(include_bytes!("../../assets/icon.png")))
-        .read_info()
-        .expect("the logo is a valid PNG");
-    let mut full = vec![0; reader.output_buffer_size().expect("the logo is small")];
-    let info = reader.next_frame(&mut full).expect("the logo is a valid PNG");
+    let ([side, _], full) = read_png(include_bytes!("../../assets/icon.png"));
     // The file is a square RGBA image whose side is a multiple of SIZE. Average each block.
-    let (side, step) = (info.width as usize, info.width as usize / SIZE);
+    let step = side / SIZE;
     let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
     for y in 0..SIZE {
         for x in 0..SIZE {
