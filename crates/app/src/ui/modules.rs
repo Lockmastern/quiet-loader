@@ -7,8 +7,7 @@ use egui::Ui;
 use protocol::{Category, Command, Module, NoticeKind};
 
 const PERFORMANCE: &str = "Performance";
-const RESTRICTED: &str =
-    "Other players in the room can notice these.";
+const RESTRICTED: &str = "Using these in public rooms can put your account at risk.";
 
 /// A tab with nothing but modules.
 pub fn page(app: &mut App, ui: &mut Ui, category: Category) {
