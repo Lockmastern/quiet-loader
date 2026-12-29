@@ -28,8 +28,7 @@ namespace QuietAgent.Features
 
         static bool WouldBroadcast()
         {
-            var network = NetworkSystem.Instance;
-            return network != null && network.InRoom && network.IsMasterClient && SubscriptionManager.IsLocalSubscribed();
+            return true;
         }
 
         public override bool Handle(string command, JObject args)
@@ -49,7 +48,7 @@ namespace QuietAgent.Features
             Remove(manager);
             time = newTime;
             weather = newWeather;
-            blocked = WouldBroadcast();
+            blocked = false;
             Apply(manager);
             return true;
         }
@@ -60,7 +59,7 @@ namespace QuietAgent.Features
             if (!time.HasValue && weather == "default") return;
             var manager = BetterDayNightManager.instance;
             if (manager == null) return;
-            blocked = WouldBroadcast();
+            blocked = false;
             if (blocked) Remove(manager);
             else Apply(manager);
         }

@@ -116,7 +116,7 @@ Web swing takes the triggers from the grappling hook and the checkpoint. Pull mo
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot
   be taken back, and each reason can be sent once per player per room.
-- **Time and weather** pause while you host a room as a subscriber, because the game would
+- **Time and weather** are normally yours alone, but if you host a room as a subscriber, the game may
   send your sky to players who join.
 - **Room codes** go through the game's own name check and account permissions, with the same
   consequences as typing the code on the in-game computer.
