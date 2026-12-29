@@ -2,8 +2,8 @@
 use super::theme::*;
 use super::widgets::{icon, icons};
 use egui::{
-    emath::GuiRounding as _, epaint::EllipseShape, pos2, vec2, Align2, Color32, ColorImage, Context, Id, Pos2, Rect,
-    Response, Role, Sense, Shape, Slider, Stroke, TextStyle, TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
+    emath::GuiRounding as _, pos2, vec2, Align2, Color32, ColorImage, Context, Id, Pos2, Rect,
+    Response, Role, Sense, Slider, Stroke, TextStyle, TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
 };
 use protocol::{Command, Platform, Player};
 
@@ -22,72 +22,69 @@ fn color_code(color: [u8; 3]) -> String {
     color.map(|c| (f32::from(c) / 255.0 * 9.0).round().to_string()).join(" ")
 }
 
-/// A gorilla's head in the player's color.
-pub fn monke(ui: &mut Ui, color: Option<[u8; 3]>) {
-    let name = color.map_or("Color not known yet".into(), |c| format!("Color {}", color_code(c)));
-    let (c, _) = picture(ui, vec2(24.0, 24.0), &name);
-    let [r, g, b] = color.unwrap_or([128; 3]);
-    let fur = Color32::from_rgb(r, g, b);
-    let edge = Stroke::new(1.0, Color32::from_gray(if u32::from(r) + u32::from(g) + u32::from(b) < 120 { 120 } else { 40 }));
-    let skin = Color32::from_rgb(112, 96, 92);
-    let oval = |x, y, w, h, fill, stroke| Shape::Ellipse(EllipseShape { center: c + vec2(x, y), radius: vec2(w, h), fill, stroke, angle: 0.0 });
-    let none = Stroke::NONE;
-    ui.painter().extend([
-        oval(-8.5, 0.5, 2.8, 3.2, fur, edge),
-        oval(8.5, 0.5, 2.8, 3.2, fur, edge),
-        oval(0.0, -0.5, 8.5, 10.0, fur, edge),
-        oval(-2.7, -1.5, 3.6, 3.4, skin, none),
-        oval(2.7, -1.5, 3.6, 3.4, skin, none),
-        oval(0.0, 4.0, 5.6, 4.2, skin, none),
-        oval(-2.7, -1.5, 1.7, 1.9, Color32::WHITE, none),
-        oval(2.7, -1.5, 1.7, 1.9, Color32::WHITE, none),
-        oval(-2.4, -1.3, 0.9, 1.0, Color32::BLACK, none),
-        oval(2.4, -1.3, 0.9, 1.0, Color32::BLACK, none),
-        Shape::line_segment([c + vec2(-2.5, 5.2), c + vec2(2.5, 5.2)], Stroke::new(1.0, Color32::from_gray(30))),
-    ]);
-}
-
-const LOGOS: [&[u8]; 3] = [
+/// Pixel art, one point per pixel.
+const PICTURES: [&[u8]; 5] = [
+    include_bytes!("../../assets/monke_fur.png"),
+    include_bytes!("../../assets/monke_face.png"),
     include_bytes!("../../assets/quest.png"),
     include_bytes!("../../assets/steam.png"),
     include_bytes!("../../assets/meta.png"),
 ];
-/// The widest logo, so names line up.
+const FUR: usize = 0;
+const FACE: usize = 1;
+const QUEST: usize = 2;
+const STEAM: usize = 3;
+const META: usize = 4;
+
+/// Space for a head, and for the widest logo so names line up.
+const HEAD_SPACE: Vec2 = vec2(28.0, 28.0);
 const LOGO_SPACE: Vec2 = vec2(36.0, 24.0);
 
-/// Pixel art, one point per pixel. Loaded when first needed.
-fn logos(ctx: &Context) -> [TextureHandle; 3] {
-    let id = Id::unique("platform logos");
-    if let Some(logos) = ctx.data(|d| d.get_temp(id)) {
-        return logos;
+/// Loaded when first needed.
+fn pictures(ctx: &Context) -> [TextureHandle; 5] {
+    let id = Id::unique("leaderboard pictures");
+    if let Some(pictures) = ctx.data(|d| d.get_temp(id)) {
+        return pictures;
     }
-    let logos = LOGOS.map(|bytes| {
+    let pictures = PICTURES.map(|bytes| {
         let (size, rgba) = super::read_png(bytes);
-        ctx.load_texture("platform", ColorImage::from_rgba_unmultiplied(size, &rgba), TextureOptions::LINEAR)
+        ctx.load_texture("leaderboard", ColorImage::from_rgba_unmultiplied(size, &rgba), TextureOptions::LINEAR)
     });
-    ctx.data_mut(|d| d.insert_temp(id, logos.clone()));
-    logos
+    ctx.data_mut(|d| d.insert_temp(id, pictures.clone()));
+    pictures
+}
+
+fn draw(ui: &Ui, center: Pos2, picture: usize, tint: Color32) {
+    let picture = &pictures(ui.ctx())[picture];
+    let size = picture.resolution_vec2();
+    // On whole pixels, so the picture stays sharp.
+    let corner = (center - size / 2.0).round_to_pixels(ui.pixels_per_point());
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    ui.painter().image(picture.id(), Rect::from_min_size(corner, size), whole, tint);
+}
+
+/// A gorilla with fur in the player's color.
+pub fn monke(ui: &mut Ui, color: Option<[u8; 3]>) {
+    let name = color.map_or("Color not known yet".into(), |c| format!("Color {}", color_code(c)));
+    let (center, _) = picture(ui, HEAD_SPACE, &name);
+    let [r, g, b] = color.unwrap_or([128; 3]);
+    draw(ui, center, FUR, Color32::from_rgb(r, g, b));
+    draw(ui, center, FACE, Color32::WHITE);
 }
 
 pub fn platform(ui: &mut Ui, platform: Platform, guess: bool) {
     let (name, logo) = match platform {
-        Platform::Quest => ("Quest", Some(0)),
-        Platform::Steam => ("SteamVR", Some(1)),
-        Platform::MetaPc => ("MetaVR (PC)", Some(2)),
+        Platform::Quest => ("Quest", Some(QUEST)),
+        Platform::Steam => ("SteamVR", Some(STEAM)),
+        Platform::MetaPc => ("MetaVR (PC)", Some(META)),
         Platform::Unknown => ("Platform not known", None),
     };
     let probably = if guess && logo.is_some() { "Probably " } else { "" };
     let (c, _) = picture(ui, LOGO_SPACE, &format!("{probably}{name}"));
-    let painter = ui.painter();
-    if let Some(i) = logo {
-        let logo = &logos(ui.ctx())[i];
-        let size = logo.resolution_vec2();
-        // On whole pixels, so the picture stays sharp.
-        let corner = (c - size / 2.0).round_to_pixels(painter.pixels_per_point());
-        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        painter.image(logo.id(), Rect::from_min_size(corner, size), whole, Color32::WHITE);
+    if let Some(logo) = logo {
+        draw(ui, c, logo, Color32::WHITE);
     } else {
-        painter.text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), TEXT_DIM);
+        ui.painter().text(c, Align2::CENTER_CENTER, "?", TextStyle::Body.resolve(ui.style()), TEXT_DIM);
     }
 }
 
@@ -210,10 +207,11 @@ mod tests {
     }
 
     #[test]
-    fn logos_fit_their_space() {
-        for bytes in LOGOS {
+    fn pictures_fit_their_space() {
+        for (i, bytes) in PICTURES.into_iter().enumerate() {
             let ([width, height], rgba) = super::super::read_png(bytes);
-            assert!(width as f32 <= LOGO_SPACE.x && height as f32 <= LOGO_SPACE.y);
+            let space = if i <= FACE { HEAD_SPACE } else { LOGO_SPACE };
+            assert!(width as f32 <= space.x && height as f32 <= space.y);
             assert_eq!(rgba.len(), width * height * 4);
         }
     }

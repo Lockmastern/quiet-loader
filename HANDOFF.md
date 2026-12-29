@@ -29,7 +29,7 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 - Movement, Advantage and ESP modules pause in normal public rooms (`Module.Restricted`, `ModuleHost.RestrictedAllowed`), whichever tab they are in. Keep that.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).
-- The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, report and master client. Each row (`ui/player.rs`) has a gorilla head in the player's color, a platform icon, the name, and one voice control: the speaker mutes, the light bar is the volume you set, and the dark bar is how loud they are. The head is drawn in code. I supplied the platform icons as pixel art (`crates/app/assets/quest.png`, `steam.png`, `meta.png`), shown at one point per pixel.
+- The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, report and master client. Each row (`ui/player.rs`) has a gorilla head in the player's color, a platform icon, the name, and one voice control: the speaker mutes, the light bar is the volume you set, and the dark bar is how loud they are. I supplied the gorilla and the platform icons as pixel art (`crates/app/assets`), shown at one point per pixel. The gorilla is two pictures: `monke_fur.png` is tinted with the player's color, `monke_face.png` is not.
 - The light version is the only one in use. Do not go back to the glass version and its 200 MB.
 - It must work without BepInEx. Never add a dependency on BepInEx or Harmony.
 
