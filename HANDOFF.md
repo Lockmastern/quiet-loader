@@ -29,18 +29,19 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 - The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, mute, volume, report and master client.
 - The glass version stays available.
 
-## Current work
+## The two versions
 
-I asked for a **new version with a PyQt5-style look that uses far less memory** than the glass version, which needs about 200 MB, mostly because of the DirectX 12 graphics driver.
+| | `quiet-loader.exe` (feature `glass`, default) | `quiet-loader-lite.exe` (feature `lite`) |
+|---|---|---|
+| Look | See-through glass | Classic Windows / PyQt5 "Windows" style: gray, raised edges, blue title bar |
+| Drawing | eframe + wgpu (DX12) | egui triangles drawn on the CPU (`src/lite/paint.rs`), shown with GDI |
+| Memory | About 200 MB, mostly the graphics driver | About 10 MB |
 
-Chosen approach, still in Rust because Python and Qt would add their own memory:
-
-1. Cargo features: `glass` (default: eframe + wgpu) and `lite` (egui + egui-winit + winit, no graphics API).
-2. Lite draws egui's triangles on the CPU into a pixel buffer and shows it with GDI `SetDIBitsToDevice`. It redraws only when the picture changes.
-3. Both versions share the pages and `app.rs`. Only the look differs: theme, control drawing and layout. Lite copies PyQt5's dark "Fusion" style: tabs on top, group boxes, check boxes, radio buttons, status bar, square corners.
-4. Output: `dist/quiet-loader-lite.exe` next to `dist/quiet-loader.exe`.
-
-Look at `git log` and `git status` to see how much of this is done.
+- Build lite with `cargo build --release --no-default-features --features lite`. The features exclude each other.
+- Pages and `app.rs` are shared. Only the look differs: `src/ui/glass` and `src/ui/lite` export the same names.
+- Lite draws a frame only when something changed. `src/lite/main.rs` is its window loop.
+- Lite sounds are in `src/ui/lite/sound.rs`: startup and tab changes. Buttons and toggles are silent on purpose, because I am still choosing a click sound. Keep Microsoft's recordings out of the repo.
+- Finished programs go in `dist/`, which git ignores.
 
 ## Traps
 

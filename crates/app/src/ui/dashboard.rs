@@ -1,6 +1,6 @@
 use super::widgets::{footnote, stats};
 use crate::app::App;
-use eframe::egui::Ui;
+use egui::Ui;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let s = &app.state;

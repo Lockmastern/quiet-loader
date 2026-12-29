@@ -1,9 +1,9 @@
 //! Joining and leaving at the top, then the leaderboard.
 use super::section;
 use super::theme::*;
-use super::widgets::{caption, card, chip, divider, empty, footnote, mute_button, primary_button, row, stats, track, warning};
+use super::widgets::{button, button_edge, caption, card, chip, field_edge, list, divider, empty, footnote, mute_button, primary_button, row, stats, track, warning};
 use crate::app::{App, REPORT};
-use eframe::egui::{self, text::LayoutJob, vec2, Align, Button, FontId, Label, Layout, Margin, RichText, TextEdit, TextFormat, Ui};
+use egui::{self, text::LayoutJob, vec2, Align, Button, FontId, Label, Layout, Margin, RichText, TextEdit, TextFormat, Ui};
 use protocol::{normalize_room_code, Command, Player, ReportReason};
 
 const REASONS: [(ReportReason, &str); 3] = [
@@ -22,12 +22,12 @@ fn join_or_leave(app: &mut App, ui: &mut Ui) {
     let code = normalize_room_code(&app.room_input);
     section(app, ui, "room", "Join or leave", |app, ui| {
         row(ui, "Room code", "", |ui| {
-            if app.state.in_room && ui.button("Leave").clicked() {
+            if app.state.in_room && button(ui, true, "Leave").clicked() {
                 app.send("Leave room", Command::LeaveRoom);
             }
             let join = primary_button(ui, code.is_ok(), "Join").clicked();
             let new = code.as_ref().is_ok_and(|c| !app.settings.rooms.contains(c));
-            if ui.add_enabled(new, Button::new("Save")).clicked() {
+            if button(ui, new, "Save").clicked() {
                 app.settings.rooms.extend(code.clone().ok());
             }
             let edit = ui.add(
@@ -37,6 +37,7 @@ fn join_or_leave(app: &mut App, ui: &mut Ui) {
                     .min_size(vec2(0.0, 30.0))
                     .desired_width(130.0),
             );
+            field_edge(ui, &edit);
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if let (true, Ok(code)) = (join || enter, &code) {
                 app.join_room(code.clone());
@@ -61,10 +62,10 @@ fn saved_rooms(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 6.0);
         for (i, code) in app.settings.rooms.iter().enumerate() {
-            if ui.button(code).on_hover_text("Join this room").clicked() {
+            if button(ui, true, code).on_hover_text("Join this room").clicked() {
                 join = Some(code.clone());
             }
-            if ui.button("×").on_hover_text(format!("Remove {code}")).clicked() {
+            if button(ui, true, "×").on_hover_text(format!("Remove {code}")).clicked() {
                 remove = Some(i);
             }
             ui.add_space(8.0);
@@ -104,7 +105,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
     let can_mute = app.unavailable("comfort").is_none();
     let can_report = app.unavailable("report").is_none();
     let mut action = None;
-    card(ui, |ui| {
+    list(ui, |ui| {
         for (i, player) in app.state.players.iter().enumerate() {
             if i > 0 {
                 divider(ui);
@@ -131,11 +132,12 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
 fn player_row(ui: &mut Ui, player: &Player, can_mute: bool, can_report: bool) -> Option<(&'static str, Command)> {
     let actor = player.actor;
     let mut action = None;
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 44.0), Layout::right_to_left(Align::Center), |ui| {
-        ui.set_min_height(44.0);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW_HEIGHT), Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_height(ROW_HEIGHT);
         if !player.local {
             ui.add_enabled_ui(can_report, |ui| {
                 let menu = ui.menu_button("Report", |ui| report_menu(ui, player));
+                button_edge(ui, &menu.response);
                 if let Some(Some(reason)) = menu.inner {
                     action = Some((REPORT, Command::ReportPlayer { actor, reason }));
                 }
@@ -196,9 +198,9 @@ fn report_menu(ui: &mut Ui, player: &Player) -> Option<ReportReason> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::widgets::tests::{button, frame};
+    use super::super::widgets::tests::{frame, press};
     use super::*;
-    use eframe::egui::{pos2, Context, Event};
+    use egui::{pos2, Context, Event};
 
     const MENU: [f32; 10] = [20.0, 32.0, 44.0, 56.0, 68.0, 80.0, 92.0, 104.0, 116.0, 128.0];
 
@@ -209,7 +211,7 @@ mod tests {
             for x in (4..600).step_by(16) {
                 // A new context each time, so an open menu does not carry over.
                 let (ctx, at) = (Context::default(), pos2(x as f32, *y));
-                for events in [vec![], vec![Event::PointerMoved(at)], vec![button(at, true)], vec![button(at, false)]] {
+                for events in [vec![], vec![Event::PointerMoved(at)], vec![press(at, true)], vec![press(at, false)]] {
                     results.extend(frame(&ctx, events, &mut show));
                 }
             }
@@ -220,14 +222,14 @@ mod tests {
     #[test]
     fn only_other_players_have_controls() {
         let mut player = Player { actor: 4, name: "A".into(), volume: Some(0.5), ..Default::default() };
-        let actions = click_along(&[22.0], |ui| player_row(ui, &player, true, true));
+        let actions = click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, true, true));
         assert!(actions.contains(&("Mute", Command::SetMute { actor: 4, value: true })));
         assert!(actions.iter().any(|(label, _)| *label == "Volume"));
         // A single click must never send a report.
         assert!(!actions.iter().any(|(label, _)| *label == REPORT));
-        assert!(click_along(&[22.0], |ui| player_row(ui, &player, false, false)).is_empty());
+        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, false, false)).is_empty());
         player.local = true;
-        assert!(click_along(&[22.0], |ui| player_row(ui, &player, true, true)).is_empty());
+        assert!(click_along(&[ROW_HEIGHT / 2.0], |ui| player_row(ui, &player, true, true)).is_empty());
     }
 
     #[test]
@@ -244,14 +246,14 @@ mod tests {
     fn report_takes_a_menu_and_a_choice() {
         let player = Player { actor: 4, name: "A".into(), ..Default::default() };
         let mut reasons = Vec::new();
-        for y in (50..190).step_by(10) {
+        for y in (30..190).step_by(10) {
             let ctx = Context::default();
             let click = |at| {
                 let events =
-                    [vec![], vec![Event::PointerMoved(at)], vec![button(at, true)], vec![button(at, false)], vec![]];
+                    [vec![], vec![Event::PointerMoved(at)], vec![press(at, true)], vec![press(at, false)], vec![]];
                 events.map(|e| frame(&ctx, e, |ui| player_row(ui, &player, true, true))).into_iter().flatten()
             };
-            assert_eq!(click(pos2(580.0, 22.0)).count(), 0);
+            assert_eq!(click(pos2(580.0, ROW_HEIGHT / 2.0)).count(), 0);
             let sent: Vec<_> = click(pos2(540.0, y as f32)).collect();
             assert!(sent.len() <= 1);
             for (label, command) in sent {

@@ -1,8 +1,8 @@
 use super::theme::*;
-use super::widgets::{caption, card, divider, empty, footnote, icon, icons, primary_button, row, warning};
+use super::widgets::{caption, card, divider, empty, footnote, icon, icons, list, primary_button, row, warning};
 use super::{status_text, TEXT_DIM};
 use crate::app::{App, Status};
-use eframe::egui::{vec2, Align, Color32, Label, Layout, RichText, Sense, Ui};
+use egui::{vec2, Align, Label, Layout, RichText, Sense, Ui};
 use injector::Access;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
@@ -27,7 +27,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 let (rect, _) = ui.allocate_exact_size(vec2(46.0, 46.0), Sense::hover());
                 ui.painter().circle_filled(rect.center(), 23.0, color.gamma_multiply(0.18));
                 let symbol = if status == Status::Connected { icons::CHECK } else { icons::GAME };
-                ui.put(rect, icon(symbol, 21.0, if status == Status::NoGame { Color32::LIGHT_GRAY } else { color }));
+                ui.put(rect, icon(symbol, 21.0, if status == Status::NoGame { TEXT_DIM } else { color }));
                 ui.add_space(4.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
@@ -45,7 +45,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     match &app.scan {
         Err(e) => warning(ui, format!("Could not list processes: {e}")),
         Ok(scan) => {
-            card(ui, |ui| {
+            list(ui, |ui| {
                 if scan.mono.is_empty() {
                     empty(ui, "None running.");
                 }

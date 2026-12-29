@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+use eframe::{egui, Frame};
+use quiet_loader::{app::App, glass};
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+        viewport: egui::ViewportBuilder::default()
             .with_title("Quiet Loader")
             .with_icon(quiet_loader::ui::logo())
             .with_transparent(true) // glass.rs adds the blur
@@ -14,7 +16,23 @@ fn main() -> eframe::Result {
         wgpu_options: see_through_directx(),
         ..Default::default()
     };
-    eframe::run_native("Quiet Loader", options, Box::new(|cc| Ok(Box::new(quiet_loader::app::App::new(cc)))))
+    eframe::run_native("Quiet Loader", options, Box::new(|cc| Ok(Box::new(Window(App::new(&cc.egui_ctx, glass::enable(cc)))))))
+}
+
+struct Window(App);
+
+impl eframe::App for Window {
+    fn logic(&mut self, ctx: &egui::Context, _: &mut Frame) {
+        self.0.update(ctx);
+    }
+
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4] // the page paints the whole window
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut Frame) {
+        self.0.draw(ui);
+    }
 }
 
 /// DirectX 12 drawing through DirectComposition, the only setup here that keeps the window's

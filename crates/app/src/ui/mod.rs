@@ -1,24 +1,34 @@
-//! Window layout. Each tab has its own file.
+//! The window. Each tab has its own file, and `glass` and `lite` hold the two looks.
 mod connect;
 mod dashboard;
+#[cfg(feature = "lite")]
+#[path = "lite/sound.rs"]
+pub mod sound;
+#[cfg_attr(feature = "lite", path = "lite/layout.rs")]
+#[cfg_attr(not(feature = "lite"), path = "glass/layout.rs")]
+mod layout;
 mod log;
+#[cfg_attr(feature = "lite", path = "lite/parts.rs")]
+#[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
+mod parts;
 mod room;
+#[cfg_attr(feature = "lite", path = "lite/theme.rs")]
+#[cfg_attr(not(feature = "lite"), path = "glass/theme.rs")]
 mod theme;
 mod visuals;
 mod widgets;
 mod window;
 
 use crate::app::{App, Status, Tab};
-use eframe::egui::{
-    self, pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Frame, Label, Layout, Margin, RichText, Sense,
-    Shadow, Stroke, Ui, WidgetInfo, Role,
+use egui::{
+    self, vec2, Align2, Color32, CornerRadius, FontId, Frame, Label, Margin, RichText, Shadow, Stroke, Ui,
 };
 use theme::*;
-use widgets::{caption, card, icon, icons, primary_button, status_dot, warning};
+use widgets::{caption, card, icon, icons, primary_button, warning};
 
+pub use layout::show;
 pub use theme::apply as style;
 
-const SIDEBAR_WIDTH: f32 = 184.0;
 const TABS: [(Tab, &str, &str); 5] = [
     (Tab::Connect, "Connect", icons::LINK),
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
@@ -27,39 +37,28 @@ const TABS: [(Tab, &str, &str); 5] = [
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
 
-/// The logo, also used as the window's icon.
+/// The logo at the size it is shown, also used as the window's icon.
 pub fn logo() -> egui::IconData {
-    eframe::icon_data::from_png_bytes(include_bytes!("../../assets/icon.png")).expect("the logo is a valid PNG")
-}
-
-pub fn show(app: &mut App, ui: &mut Ui) {
-    widgets::background(ui, app.glass);
-    window::drag_and_resize(ui);
-    let glass = Frame::new()
-        .fill(SIDEBAR)
-        .stroke(Stroke::new(1.0, Color32::from_white_alpha(34)))
-        .corner_radius(CornerRadius::same(16))
-        .outer_margin(Margin { left: 10, right: 0, top: 10, bottom: 10 })
-        .inner_margin(Margin::same(10));
-    egui::Panel::left("nav")
-        .resizable(false)
-        .show_separator_line(false)
-        .exact_size(SIDEBAR_WIDTH)
-        .frame(glass)
-        .show(ui, |ui| sidebar(app, ui));
-
-    let page = Frame::new().inner_margin(Margin { left: 22, right: 12, top: 12, bottom: 0 });
-    egui::CentralPanel::default().frame(page).show(ui, |ui| {
-        window::buttons(ui);
-        let title = TABS.iter().find(|(tab, ..)| *tab == app.tab).map_or("", |(_, name, _)| name);
-        ui.add(Label::new(RichText::new(title).heading()).selectable(false));
-        ui.add_space(6.0);
-        egui::ScrollArea::vertical().id_salt(title).auto_shrink(false).show(ui, |ui| {
-            Frame::new().inner_margin(Margin { left: 0, right: 10, top: 0, bottom: 20 }).show(ui, |ui| page_body(app, ui));
-        });
-    });
-    notice(app, ui);
-    window::outline(ui);
+    const SIZE: usize = 64;
+    let mut reader = png::Decoder::new(std::io::Cursor::new(include_bytes!("../../assets/icon.png")))
+        .read_info()
+        .expect("the logo is a valid PNG");
+    let mut full = vec![0; reader.output_buffer_size().expect("the logo is small")];
+    let info = reader.next_frame(&mut full).expect("the logo is a valid PNG");
+    // The file is a square RGBA image whose side is a multiple of SIZE. Average each block.
+    let (side, step) = (info.width as usize, info.width as usize / SIZE);
+    let mut rgba = Vec::with_capacity(SIZE * SIZE * 4);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            for channel in 0..4 {
+                let sum: usize = (0..step * step)
+                    .map(|i| full[((y * step + i / step) * side + x * step + i % step) * 4 + channel] as usize)
+                    .sum();
+                rgba.push((sum / (step * step)) as u8);
+            }
+        }
+    }
+    egui::IconData { rgba, width: SIZE as u32, height: SIZE as u32 }
 }
 
 fn page_body(app: &mut App, ui: &mut Ui) {
@@ -89,62 +88,19 @@ fn page_body(app: &mut App, ui: &mut Ui) {
     }
 }
 
-fn sidebar(app: &mut App, ui: &mut Ui) {
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.add(egui::Image::new(&app.logo).fit_to_exact_size(vec2(26.0, 26.0)));
-        // Not selectable, so the window can be dragged by its name.
-        ui.add(Label::new(RichText::new("Quiet Loader").font(semibold(16.0))).selectable(false));
-    });
-    ui.add_space(12.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
-    for (tab, name, symbol) in TABS {
-        if nav_item(ui, app.tab == tab, name, symbol) {
-            app.tab = tab;
-        }
-    }
-    ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            let (color, text) = status_text(&app.status());
-            status_dot(ui, color);
-            ui.add(Label::new(RichText::new(text).small()).selectable(false));
-        });
-    });
-}
-
-fn nav_item(ui: &mut Ui, selected: bool, name: &str, symbol: &str) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, name));
-    let on = ui.ctx().animate_bool_responsive(response.id, selected);
-    let hover = if response.hovered() { 10.0 } else { 0.0 };
-    ui.painter().rect_filled(rect, 9.0, Color32::from_white_alpha(egui::lerp(hover..=26.0, on) as u8));
-    if response.has_focus() {
-        ui.painter().rect_stroke(rect, 9.0, Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
-    }
-    let y = rect.center().y;
-    let tint = if selected { Color32::from_rgb(90, 172, 255) } else { TEXT };
-    ui.painter().text(pos2(rect.left() + 20.0, y + 1.5), Align2::CENTER_CENTER, symbol, icon_font(16.0), tint);
-    let font = if selected { semibold(14.0) } else { FontId::proportional(14.0) };
-    ui.painter().text(pos2(rect.left() + 38.0, y), Align2::LEFT_CENTER, name, font, TEXT);
-    response.clicked()
-}
-
 /// A message that floats over the bottom of the page for a few seconds.
 fn notice(app: &App, ui: &Ui) {
     let Some((_, error, text)) = &app.notice else { return };
     let (symbol, color) = if *error { (icons::WARNING, ERROR) } else { (icons::CHECK, GOOD) };
-    let max = (ui.ctx().content_rect().width() - SIDEBAR_WIDTH - 110.0).min(460.0);
+    let max = (ui.ctx().content_rect().width() - layout::LEFT - 110.0).min(460.0);
     egui::Area::new(egui::Id::unique("notice"))
-        .anchor(Align2::CENTER_BOTTOM, vec2(SIDEBAR_WIDTH / 2.0, -18.0))
+        .anchor(Align2::CENTER_BOTTOM, vec2(layout::LEFT / 2.0, -18.0))
         .interactable(false)
         .show(ui.ctx(), |ui| {
             Frame::new()
-                .fill(Color32::from_rgb(52, 52, 59))
-                .stroke(Stroke::new(1.0, Color32::from_white_alpha(28)))
-                .corner_radius(CornerRadius::same(18))
+                .fill(NOTICE)
+                .stroke(Stroke::new(1.0, NOTICE_BORDER))
+                .corner_radius(CornerRadius::same(NOTICE_RADIUS))
                 .shadow(Shadow { offset: [0, 6], blur: 22, spread: 0, color: Color32::from_black_alpha(130) })
                 .inner_margin(Margin::symmetric(16, 10))
                 .show(ui, |ui| {

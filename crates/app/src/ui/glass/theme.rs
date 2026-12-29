@@ -1,5 +1,5 @@
 //! Colors, fonts and base style, following Apple's dark appearance.
-use eframe::egui::{
+use egui::{
     self, vec2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Shadow, Stroke, TextStyle,
 };
 use std::sync::Arc;
@@ -28,6 +28,14 @@ pub const CONTROL: Color32 = Color32::from_rgb(58, 58, 65);
 pub const CONTROL_HOVER: Color32 = Color32::from_rgb(72, 72, 80);
 pub const WELL: Color32 = Color32::from_rgb(24, 24, 28);
 pub const HAIRLINE: Color32 = Color32::from_rgb(56, 56, 62);
+
+pub const NOTICE: Color32 = Color32::from_rgb(52, 52, 59);
+pub const NOTICE_BORDER: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
+pub const NOTICE_RADIUS: u8 = 18;
+pub const ROW_HEIGHT: f32 = 44.0;
+pub const FIELD: Color32 = CONTROL;
+pub const TITLE_BUTTON: egui::Vec2 = vec2(28.0, 28.0);
+pub const TITLE_BUTTON_GAP: f32 = 4.0;
 
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))

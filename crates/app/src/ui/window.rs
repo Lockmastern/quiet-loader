@@ -1,7 +1,8 @@
 //! Replaces the Windows title bar: buttons, moving and resizing.
-use super::theme::{CONTROL, TEXT};
-use eframe::egui::{
-    pos2, vec2, Color32, CursorIcon, Id, Rect, ResizeDirection, Response, Sense, Stroke, StrokeKind, Ui,
+use super::parts::{title_button, window_edge};
+use super::theme::{TITLE_BUTTON, TITLE_BUTTON_GAP};
+use egui::{
+    pos2, vec2, CursorIcon, Id, Rect, ResizeDirection, Response, Sense, Stroke, StrokeKind, Ui,
     ViewportCommand,
 };
 
@@ -11,7 +12,6 @@ const DRAG_HEIGHT: f32 = 40.0;
 const EDGE: f32 = 5.0;
 /// How far a corner reaches along each edge.
 const CORNER: f32 = 18.0;
-const BUTTON: f32 = 28.0;
 
 fn maximized(ui: &Ui) -> bool {
     ui.input(|i| i.viewport().maximized.unwrap_or(false))
@@ -74,23 +74,24 @@ fn edge_under_pointer(ui: &Ui, window: Rect) -> Option<(ResizeDirection, CursorI
 pub fn buttons(ui: &mut Ui) {
     let area = ui.max_rect();
     let slot = |n: f32| {
-        Rect::from_min_size(pos2(area.right() - n * (BUTTON + 4.0) + 4.0, area.top()), vec2(BUTTON, BUTTON))
+        let left = area.right() - n * (TITLE_BUTTON.x + TITLE_BUTTON_GAP) + TITLE_BUTTON_GAP;
+        Rect::from_min_size(pos2(left, area.top()), TITLE_BUTTON)
     };
 
-    let (minimize, icon, stroke) = button(ui, slot(3.0), "Minimize", CONTROL);
+    let (minimize, icon, stroke) = button(ui, slot(3.0), "Minimize");
     ui.painter().line_segment([icon.left_center(), icon.right_center()], stroke);
     if minimize.clicked() {
         ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
     }
 
     let name = if maximized(ui) { "Restore" } else { "Maximize" };
-    let (maximize, icon, stroke) = button(ui, slot(2.0), name, CONTROL);
+    let (maximize, icon, stroke) = button(ui, slot(2.0), name);
     ui.painter().rect_stroke(icon, 1.0, stroke, StrokeKind::Middle);
     if maximize.clicked() {
         toggle_maximized(ui);
     }
 
-    let (close, icon, stroke) = button(ui, slot(1.0), "Close", Color32::from_rgb(200, 50, 45));
+    let (close, icon, stroke) = button(ui, slot(1.0), "Close");
     ui.painter().line_segment([icon.left_top(), icon.right_bottom()], stroke);
     ui.painter().line_segment([icon.right_top(), icon.left_bottom()], stroke);
     if close.clicked() {
@@ -98,21 +99,14 @@ pub fn buttons(ui: &mut Ui) {
     }
 }
 
-/// A thin border, so the window stands out from dark windows behind it.
 pub fn outline(ui: &Ui) {
-    // Windows rounds the corners of a window that is not maximized.
-    let radius = if maximized(ui) { 0.0 } else { 8.0 };
-    let stroke = Stroke::new(1.0, Color32::from_gray(62));
-    ui.painter().rect_stroke(ui.ctx().content_rect(), radius, stroke, StrokeKind::Inside);
+    window_edge(ui, maximized(ui));
 }
 
 /// Returns the response, the square to draw the icon in, and the icon's stroke.
-fn button(ui: &mut Ui, rect: Rect, name: &'static str, hover: Color32) -> (Response, Rect, Stroke) {
+fn button(ui: &mut Ui, rect: Rect, name: &'static str) -> (Response, Rect, Stroke) {
     let response = ui.interact(rect, Id::unique(name), Sense::click()).on_hover_text(name);
-    let hovered = response.hovered();
-    if hovered {
-        ui.painter().rect_filled(rect, BUTTON / 2.0, hover);
-    }
-    let color = if hovered { Color32::WHITE } else { TEXT };
-    (response, Rect::from_center_size(rect.center(), vec2(10.0, 10.0)), Stroke::new(1.5, color))
+    let color = title_button(ui, &response, name == "Close");
+    let side = if TITLE_BUTTON.y > 20.0 { 10.0 } else { 8.0 };
+    (response, Rect::from_center_size(rect.center(), vec2(side, side)), Stroke::new(1.5, color))
 }

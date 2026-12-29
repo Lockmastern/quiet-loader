@@ -1,7 +1,7 @@
 use super::section;
-use super::widgets::{card, divider, footnote, row, segmented, slider, toggle, warning};
+use super::widgets::{card, divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
 use crate::app::App;
-use eframe::egui::{vec2, Align, ComboBox, Layout, Response, Ui};
+use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
 use protocol::{Command, Weather};
 
 /// True once an edit is finished, so dragging does not send a command per frame.
@@ -112,13 +112,15 @@ fn choice(ui: &mut Ui, label: &str, current: Option<i32>, names: &[String]) -> O
     };
     let mut picked = None;
     row(ui, label, "", |ui| {
-        ComboBox::from_id_salt(label).width(150.0).selected_text(name(current)).show_ui(ui, |ui| {
+        let combo = ComboBox::from_id_salt(label).width(150.0).selected_text(name(current));
+        let combo = drop_down(ui, combo).show_ui(ui, |ui| {
             for value in std::iter::once(None).chain((0..names.len() as i32).map(Some)) {
                 if ui.selectable_label(current == value, name(value)).clicked() {
                     picked = Some(value);
                 }
             }
         });
+        drop_down_edge(ui, &combo.response);
     });
     picked
 }

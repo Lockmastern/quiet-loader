@@ -2,7 +2,6 @@
 use crate::ipc::{Event, Session};
 use crate::settings::{self, Settings};
 use crate::ui;
-use eframe::egui;
 use injector::process::Scan;
 use protocol::{Command, Envelope, Hello, Message, State, Weather, PROTOCOL_VERSION};
 use std::collections::{HashMap, VecDeque};
@@ -78,18 +77,19 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext) -> Self {
-        ui::style(&cc.egui_ctx);
+    /// `glass` is whether the window is see-through.
+    pub fn new(ctx: &egui::Context, glass: bool) -> Self {
+        ui::style(ctx);
         let icon = ui::logo();
         let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
         let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-        let logo = cc.egui_ctx.load_texture("logo", image, smooth);
+        let logo = ctx.load_texture("logo", image, smooth);
         let (tx, scans) = channel();
-        let ctx = cc.egui_ctx.clone();
+        let wake = ctx.clone();
         std::thread::spawn(move || {
             let mut scanner = injector::process::Scanner::default();
             while tx.send(scanner.scan().map_err(|e| e.to_string())).is_ok() {
-                ctx.request_repaint();
+                wake.request_repaint();
                 std::thread::sleep(SCAN_EVERY);
             }
         });
@@ -106,7 +106,7 @@ impl App {
             notice: None,
             room_input: String::new(),
             logo,
-            glass: crate::glass::enable(cc),
+            glass,
             session: None,
             session_since: Instant::now(),
             connected: false,
@@ -118,7 +118,7 @@ impl App {
             next_id: 1,
             started: Instant::now(),
             settings_path,
-            ctx: cc.egui_ctx.clone(),
+            ctx: ctx.clone(),
         }
     }
 
@@ -352,10 +352,9 @@ impl App {
             }
         }
     }
-}
 
-impl eframe::App for App {
-    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    /// Call before each frame, and while the window is hidden.
+    pub fn update(&mut self, ctx: &egui::Context) {
         self.poll_scans();
         self.poll_injection();
         self.poll_session();
@@ -370,11 +369,7 @@ impl eframe::App for App {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 
-    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4] // ui::show paints the whole window
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
         ui::show(self, ui);
     }
 }

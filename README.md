@@ -7,9 +7,22 @@ Nothing is drawn in the game and nothing is written to the game folder.
 ## Use
 
 1. Start Gorilla Tag and wait until you can move around.
-2. Open `dist\quiet-loader.exe` and press **Inject** on the Connect tab.
+2. Open Quiet Loader and press **Inject** on the Connect tab.
 3. Closing the window leaves your settings active. Opening it again reconnects by itself.
 4. **Log > Unload from game** puts back every setting the menu changed.
+
+There are two versions with the same features:
+
+| Version | Look | Memory |
+|---|---|---|
+| `quiet-loader.exe` | See-through glass, drawn by the graphics card | About 200 MB |
+| `quiet-loader-lite.exe` | Classic Windows / PyQt5 style, drawn on the CPU | About 10 MB |
+
+The light version plays a sound when it starts and when you switch tabs. It uses the first one it finds:
+
+1. Your own `sounds\startup.wav` and `sounds\tab.wav`, in a `sounds` folder next to the exe.
+2. `Windows XP Print complete.wav` and `Windows XP Ding.wav` in `C:\Windows\Media`.
+3. The print and ding sounds of your Windows version.
 
 | Tab | What it does |
 |---|---|
@@ -38,8 +51,10 @@ Needs Rust (MSVC), Visual Studio C++ tools, the .NET SDK (8 or later) and an ins
 of the game. Set `GORILLA_TAG_DIR` if the game is not in the default Meta folder.
 
 ```powershell
-cargo build --release
-cargo test
+cargo build --release                                           # glass
+cargo build --release --no-default-features --features lite     # lite
+cargo test --workspace
+cargo test -p quiet-loader --no-default-features --features lite
 ```
 
 If the project is in OneDrive, set `CARGO_TARGET_DIR` to a folder outside it. The tests
@@ -49,6 +64,6 @@ inject into the game's real Mono runtime in a separate test process; the game is
 |---|---|
 | `crates/injector` | Process detection and injection |
 | `crates/protocol` | Messages between the window and the agent |
-| `crates/app` | Window, pipe server, settings |
+| `crates/app` | Window, pipe server, settings. `src/ui/glass` and `src/ui/lite` hold the two looks |
 | `agent` | C# code that runs in the game |
 | `agent-tests` | Stand-in for the game, used by the pipe test |
