@@ -5,5 +5,6 @@ compile_error!("build glass with --no-default-features");
 #[cfg(feature = "glass")]
 pub mod glass;
 pub mod ipc;
+mod remove;
 pub mod settings;
 pub mod ui;

@@ -12,6 +12,7 @@ mod modules;
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
 mod parts;
 mod room;
+mod stealth;
 #[cfg_attr(feature = "lite", path = "lite/theme.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/theme.rs")]
 mod theme;
@@ -66,8 +67,12 @@ pub fn logo() -> egui::IconData {
 }
 
 fn page_body(app: &mut App, ui: &mut Ui) {
+    if app.tab != Tab::Stealth {
+        app.confirm = None;
+    }
     match app.tab {
         Tab::Log => log::show(app, ui),
+        Tab::Stealth => stealth::show(app, ui),
         _ if app.status() != Status::Connected => {
             card(ui, |ui| {
                 ui.add_space(26.0);
@@ -86,7 +91,6 @@ fn page_body(app: &mut App, ui: &mut Ui) {
             });
         }
         Tab::Dashboard => dashboard::show(app, ui),
-        Tab::Stealth => modules::page(app, ui, Category::Stealth),
         Tab::Misc => modules::page(app, ui, Category::Misc),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),

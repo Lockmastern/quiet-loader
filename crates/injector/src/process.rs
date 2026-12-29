@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HMODULE};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -13,7 +13,8 @@ use windows::Win32::System::ProcessStatus::{
 };
 use windows::Win32::System::SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_UNKNOWN};
 use windows::Win32::System::Threading::{
-    IsWow64Process2, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+    GetProcessTimes, IsWow64Process2, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_VM_READ,
 };
 
 pub const TARGET_EXE: &str = "Gorilla Tag.exe";
@@ -52,6 +53,19 @@ impl MonoProcess {
     pub fn can_inject(&self) -> bool {
         self.is_game() && self.is_64bit && self.access == Access::Ok && self.mono_path.is_some()
     }
+}
+
+/// How long a process has been running.
+pub fn age(pid: u32) -> Option<Duration> {
+    /// From 1601, where Windows starts counting, to 1970.
+    const EPOCH: Duration = Duration::from_secs(11_644_473_600);
+    let process = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    let (mut start, mut other) = (FILETIME::default(), [FILETIME::default(); 3]);
+    let [exit, kernel, user] = &mut other;
+    unsafe { GetProcessTimes(process.0, &mut start, exit, kernel, user) }.ok()?;
+    let ticks = (start.dwHighDateTime as u64) << 32 | start.dwLowDateTime as u64; // 100 ns each
+    let start = Duration::from_micros(ticks / 10);
+    Some((SystemTime::now().duration_since(UNIX_EPOCH).ok()? + EPOCH).saturating_sub(start))
 }
 
 pub struct Scan {
@@ -184,4 +198,16 @@ pub fn find_mono(process: HANDLE) -> Option<(usize, PathBuf)> {
             .any(|m| file.eq_ignore_ascii_case(m))
             .then(|| (module.0 as usize, path.clone()))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn age_counts_from_the_start_of_the_process() {
+        let age = super::age(std::process::id()).unwrap();
+        assert!(age.as_secs() < 600, "{age:?}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(super::age(std::process::id()).unwrap() > age);
+        assert!(super::age(1).is_none());
+    }
 }

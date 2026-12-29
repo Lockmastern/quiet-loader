@@ -23,7 +23,9 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 
 ## What I decided
 
-- Modules are sorted into tabs: Room, Movement, Visual, Advantage, Stealth and Misc, in that order. Advantage and Stealth are still empty. General ones are on the Dashboard, which is always first. Log is always last. Many more are planned.
+- Modules are sorted into tabs: Room, Movement, Visual, Advantage, Stealth and Misc, in that order. Advantage is still empty. General ones are on the Dashboard, which is always first. Log is always last. Many more are planned.
+- The menu loads by itself (`App::auto_load`): not before the game has run for 15 seconds, at most 3 tries, and not again after Unload.
+- Stealth has Clean Traces and Self Destruct (`ui/stealth.rs`, `remove.rs`). They delete only Quiet Loader's own files by exact path, never the source and never records of Windows or the game. Try Self Destruct only on a copy of the exe.
 - Movement, Advantage and ESP modules pause in normal public rooms (`Module.Restricted`, `ModuleHost.RestrictedAllowed`), whichever tab they are in. Keep that.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).

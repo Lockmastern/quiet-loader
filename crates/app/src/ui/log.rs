@@ -1,11 +1,10 @@
 //! Loading and unloading at the top, then the Mono processes and what happened so far.
 use super::status_text;
 use super::theme::*;
-use super::widgets::{button, caption, card, divider, empty, footnote, icon, icons, list, primary_button, row, warning};
+use super::widgets::{button, caption, card, divider, empty, footnote, icon, icons, list, primary_button, row, toggle, warning};
 use crate::app::{App, Status};
 use egui::{vec2, Align, Label, Layout, RichText, Sense, Ui};
 use injector::Access;
-use protocol::Command;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     game(app, ui);
@@ -71,6 +70,10 @@ fn game(app: &mut App, ui: &mut Ui) {
             });
         });
         ui.add_space(12.0);
+        divider(ui);
+        row(ui, "Load automatically", "As soon as Gorilla Tag is found", |ui| {
+            toggle(ui, &mut app.settings.auto_load, "Load automatically")
+        });
     });
     ui.add_space(12.0);
 
@@ -118,7 +121,7 @@ fn game(app: &mut App, ui: &mut Ui) {
         app.start_injection();
     }
     if unload {
-        app.send("Unload", Command::Unload);
+        app.unload();
     }
     footnote(ui, "Only your own game is changed. Mods can still be against the game's rules and may put your account at risk.");
 }

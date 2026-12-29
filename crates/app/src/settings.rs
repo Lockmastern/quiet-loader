@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     /// Send the saved visual settings and modules when the agent connects.
     pub reapply: bool,
+    /// Load the menu as soon as the game is found.
+    pub auto_load: bool,
     pub fps_cap: Option<i32>,
     pub render_scale: Option<f32>,
     pub quality: Option<i32>,
@@ -23,6 +25,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             reapply: true,
+            auto_load: true,
             fps_cap: None,
             render_scale: None,
             quality: None,
@@ -34,8 +37,10 @@ impl Default for Settings {
     }
 }
 
+const FOLDER: &str = "QuietLoader";
+
 pub fn default_path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join("QuietLoader").join("settings.json"))
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(FOLDER).join("settings.json"))
 }
 
 /// A damaged file is kept as `settings.json.bad` and defaults are used.
@@ -61,6 +66,16 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
     std::fs::rename(temp, path)
 }
 
+/// Deletes the settings folder with everything in it.
+pub fn clean(path: &Path) -> std::io::Result<()> {
+    let folder = path.parent().filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER));
+    let folder = folder.ok_or_else(|| std::io::Error::other("not Quiet Loader's folder"))?;
+    match std::fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +94,21 @@ mod tests {
         std::fs::write(&path, "{broken").unwrap();
         assert_eq!(load(&path), Settings::default());
         assert!(dir.join("settings.json.bad").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn clean_deletes_only_its_own_folder() {
+        let dir = std::env::temp_dir().join(format!("quiet-loader-clean-{}", std::process::id()));
+        let own = dir.join(FOLDER).join("settings.json");
+        let other = dir.join("Other").join("settings.json");
+        save(&own, &Settings::default()).unwrap();
+        std::fs::write(own.with_extension("json.bad"), "").unwrap();
+        save(&other, &Settings::default()).unwrap();
+        clean(&own).unwrap();
+        assert!(!dir.join(FOLDER).exists());
+        clean(&own).unwrap();
+        assert!(clean(&other).is_err() && other.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

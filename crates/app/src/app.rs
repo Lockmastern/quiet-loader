@@ -1,5 +1,6 @@
 //! Application state: scanning, injecting, and the link to the agent.
 use crate::ipc::{Event, Session};
+use crate::remove;
 use crate::settings::{self, Settings};
 use crate::ui;
 use injector::process::Scan;
@@ -18,7 +19,13 @@ const LOOK_FOR: Duration = Duration::from_secs(2);
 /// The name check and connecting take a few seconds.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 /// The agent cannot answer while the game is still loading.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
+/// Loading into a game that has only just started could crash it.
+const GAME_START: Duration = Duration::from_secs(15);
+const AUTO_TRIES: u32 = 3;
+const AUTO_RETRY: Duration = Duration::from_secs(10);
+/// How long the game gets to put its settings back before Quiet Loader deletes itself.
+const UNLOAD_WAIT: Duration = Duration::from_secs(2);
 const MAX_LOG: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +50,13 @@ pub enum Status {
     Connected,
 }
 
+/// What the Stealth tab can delete.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Removal {
+    Clean,
+    Destroy,
+}
+
 pub struct LogLine {
     pub at: Duration,
     pub error: bool,
@@ -63,6 +77,8 @@ pub struct App {
     pub log: VecDeque<LogLine>,
     pub notice: Option<(Instant, bool, String)>,
     pub room_input: String,
+    /// The button in the Stealth tab that is asking whether you are sure.
+    pub confirm: Option<Removal>,
     pub logo: egui::TextureHandle,
     /// The window is see-through. Otherwise it is drawn solid.
     pub glass: bool,
@@ -71,6 +87,11 @@ pub struct App {
     connected: bool,
     waiting_since: Option<Instant>,
     injecting: Option<Receiver<InjectEvent>>,
+    /// Automatic loads into this game process, and when the last one ended.
+    tries: u32,
+    tried: Option<Instant>,
+    /// Set once Quiet Loader is about to delete itself.
+    leaving: Option<Instant>,
     scans: Receiver<Result<Scan, String>>,
     pending: HashMap<u64, String>,
     joining: Option<(String, Instant)>,
@@ -110,6 +131,7 @@ impl App {
             log: VecDeque::new(),
             notice: None,
             room_input: String::new(),
+            confirm: None,
             logo,
             glass,
             session: None,
@@ -117,6 +139,9 @@ impl App {
             connected: false,
             waiting_since: None,
             injecting: None,
+            tries: 0,
+            tried: None,
+            leaving: None,
             scans,
             pending: HashMap::new(),
             joining: None,
@@ -224,6 +249,69 @@ impl App {
         });
     }
 
+    fn auto_load(&mut self) {
+        if self.status() != Status::Ready || self.leaving() {
+            return;
+        }
+        let Some(pid) = self.game_pid() else { return };
+        let age = injector::process::age(pid);
+        if should_load(self.settings.auto_load, age, self.tries, self.tried.map(|t| t.elapsed())) {
+            self.tries += 1;
+            self.start_injection();
+        }
+    }
+
+    pub fn unload(&mut self) {
+        self.send("Unload", Command::Unload);
+    }
+
+    /// Unloads the menu and forgets everything that was saved.
+    pub fn clean_traces(&mut self) {
+        self.tries = AUTO_TRIES; // Do not load it again right away.
+        if self.connected {
+            self.unload();
+        }
+        self.settings = Settings::default();
+        self.saved = self.settings.clone();
+        self.room_input.clear();
+        self.log.clear();
+        match self.settings_path.as_deref().map(|path| (path, settings::clean(path))) {
+            Some((path, Err(e))) => {
+                let text = format!("Could not delete {}: {e}", path.parent().unwrap_or(path).display());
+                self.notify(true, text);
+            }
+            _ => self.notify(false, "Settings, saved rooms and log deleted"),
+        }
+    }
+
+    /// Cleans up, then deletes the program once the game has let go of it.
+    pub fn self_destruct(&mut self) {
+        self.clean_traces();
+        self.settings_path = None; // Nothing may be saved from here on.
+        self.leaving = Some(Instant::now());
+    }
+
+    pub fn leaving(&self) -> bool {
+        self.leaving.is_some()
+    }
+
+    fn poll_leaving(&mut self, ctx: &egui::Context) {
+        if !self.leaving.is_some_and(|since| !self.connected || since.elapsed() > UNLOAD_WAIT) {
+            return;
+        }
+        let removed = std::env::current_exe().and_then(|exe| {
+            remove::sounds(&exe)?;
+            remove::after_exit(&exe)
+        });
+        match removed {
+            Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(e) => {
+                self.leaving = None;
+                self.notify(true, format!("Could not delete Quiet Loader: {e}"));
+            }
+        }
+    }
+
     fn poll_scans(&mut self) {
         let Some(scan) = self.scans.try_iter().last() else { return };
         self.scan = scan;
@@ -241,6 +329,7 @@ impl App {
             let ctx = self.ctx.clone();
             self.session = Some(Session::start(pid, move || ctx.request_repaint()));
             self.session_since = Instant::now();
+            (self.tries, self.tried) = (0, None);
             self.add_log(false, format!("Found Gorilla Tag (PID {pid})"));
         }
     }
@@ -261,6 +350,7 @@ impl App {
                 InjectEvent::Progress(line) => self.add_log(false, line),
                 InjectEvent::Done(result) => {
                     self.injecting = None;
+                    self.tried = Some(Instant::now());
                     match result {
                         Ok(()) if !self.connected => self.waiting_since = Some(Instant::now()),
                         Ok(()) => {}
@@ -277,6 +367,7 @@ impl App {
             match event {
                 Event::Connected => {
                     self.connected = true;
+                    self.tries = AUTO_TRIES; // After Unload, it stays unloaded.
                     self.waiting_since = None;
                 }
                 Event::Disconnected => {
@@ -371,6 +462,8 @@ impl App {
         self.poll_injection();
         self.poll_session();
         self.poll_join();
+        self.auto_load();
+        self.poll_leaving(ctx);
         if self.notice.as_ref().is_some_and(|(at, ..)| at.elapsed() > Duration::from_secs(8)) {
             self.notice = None;
         }
@@ -383,5 +476,26 @@ impl App {
 
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         ui::show(self, ui);
+    }
+}
+
+/// `age` is how long the game has been running, `since` when the last automatic load ended.
+fn should_load(on: bool, age: Option<Duration>, tries: u32, since: Option<Duration>) -> bool {
+    on && tries < AUTO_TRIES && age.is_none_or(|age| age >= GAME_START) && since.is_none_or(|since| since >= AUTO_RETRY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_loading() {
+        let seconds = |s| Some(Duration::from_secs(s));
+        assert!(should_load(true, seconds(600), 0, None));
+        assert!(!should_load(false, seconds(600), 0, None));
+        assert!(!should_load(true, seconds(3), 0, None), "the game is still starting");
+        assert!(!should_load(true, seconds(600), 1, seconds(2)), "too soon after a failure");
+        assert!(should_load(true, seconds(600), 1, seconds(11)));
+        assert!(!should_load(true, seconds(600), AUTO_TRIES, seconds(60)), "tried enough, or unloaded");
     }
 }

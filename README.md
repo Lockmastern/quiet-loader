@@ -6,10 +6,10 @@ Nothing is drawn in the game and nothing is written to the game folder.
 
 ## Use
 
-1. Start Gorilla Tag and wait until you can move around.
-2. Open Quiet Loader and press **Load** on the Log tab.
+1. Start Gorilla Tag.
+2. Open Quiet Loader. It loads the menu by itself. You can also press **Load** on the Log tab.
 3. Closing the window leaves your settings active. Opening it again reconnects by itself.
-4. **Log > Unload from game** puts back every setting the menu changed.
+4. **Unload** on the Log tab puts back every setting the menu changed.
 
 It does not need BepInEx or any other mod loader, and it also works next to them.
 
@@ -27,9 +27,16 @@ sound when it starts and when you switch tabs, using the first one it finds:
 | Movement | Speed boost, gravity, fly, go through walls while flying, platforms, disable tag freeze |
 | Visual | Time of day, weather, no fog, no particles, black and white, names above players, ESP (box, skeleton or chams), lines to players |
 | Advantage | Nothing yet |
-| Stealth | Nothing yet |
+| Stealth | Clean Traces and Self Destruct, see below |
 | Misc | Controller vibration |
-| Log | Load and unload, game version, Mono processes, and what happened so far |
+| Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
+
+**Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
+Unload it stays unloaded until the game restarts or you press Load.
+
+**Clean Traces** unloads the menu, deletes `%APPDATA%\QuietLoader` and clears the log. **Self Destruct** does the
+same, then deletes `startup.wav` and `tab.wav` in the `sounds` folder and the exe itself. Both remove only
+Quiet Loader's own files. Records kept by Windows or the game stay.
 
 ## Limits
 
