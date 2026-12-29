@@ -1,0 +1,10 @@
+target/
+bin/
+obj/
+*.log
+dist/
+
+/.claude/settings.local.json
+# Personal settings
+/.cargo/config.toml
+/CLAUDE.md

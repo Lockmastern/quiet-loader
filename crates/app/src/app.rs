@@ -1,0 +1,380 @@
+//! Application state: scanning, injecting, and the link to the agent.
+use crate::ipc::{Event, Session};
+use crate::settings::{self, Settings};
+use crate::ui;
+use eframe::egui;
+use injector::process::Scan;
+use protocol::{Command, Envelope, Hello, Message, State, Weather, PROTOCOL_VERSION};
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
+
+const JOIN: &str = "Join room";
+pub const REPORT: &str = "Report";
+const AGENT: &[u8] = include_bytes!(env!("QUIET_AGENT_DLL"));
+const SCAN_EVERY: Duration = Duration::from_secs(2);
+/// How long to look for an agent from an earlier run before offering Inject.
+const LOOK_FOR: Duration = Duration::from_secs(2);
+/// The name check and connecting take a few seconds.
+const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_LOG: usize = 500;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Connect,
+    Dashboard,
+    Visuals,
+    Room,
+    Log,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    NoGame,
+    Looking,
+    Ready,
+    Injecting,
+    WaitingForAgent,
+    Connected,
+}
+
+pub struct LogLine {
+    pub at: Duration,
+    pub error: bool,
+    pub text: String,
+}
+
+enum InjectEvent {
+    Progress(String),
+    Done(Result<(), String>),
+}
+
+pub struct App {
+    pub tab: Tab,
+    pub settings: Settings,
+    pub scan: Result<Scan, String>,
+    pub hello: Option<Hello>,
+    pub state: State,
+    pub log: VecDeque<LogLine>,
+    pub notice: Option<(Instant, bool, String)>,
+    pub room_input: String,
+    pub logo: egui::TextureHandle,
+    /// The window is see-through. Otherwise it is drawn solid.
+    pub glass: bool,
+    session: Option<Session>,
+    session_since: Instant,
+    connected: bool,
+    waiting_since: Option<Instant>,
+    injecting: Option<Receiver<InjectEvent>>,
+    scans: Receiver<Result<Scan, String>>,
+    pending: HashMap<u64, &'static str>,
+    joining: Option<(String, Instant)>,
+    next_id: u64,
+    started: Instant,
+    settings_path: Option<PathBuf>,
+    saved: Settings,
+    ctx: egui::Context,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext) -> Self {
+        ui::style(&cc.egui_ctx);
+        let icon = ui::logo();
+        let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+        let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+        let logo = cc.egui_ctx.load_texture("logo", image, smooth);
+        let (tx, scans) = channel();
+        let ctx = cc.egui_ctx.clone();
+        std::thread::spawn(move || {
+            let mut scanner = injector::process::Scanner::default();
+            while tx.send(scanner.scan().map_err(|e| e.to_string())).is_ok() {
+                ctx.request_repaint();
+                std::thread::sleep(SCAN_EVERY);
+            }
+        });
+        let settings_path = settings::default_path();
+        let settings = settings_path.as_deref().map(settings::load).unwrap_or_default();
+        Self {
+            tab: Tab::Connect,
+            saved: settings.clone(),
+            settings,
+            scan: Ok(Scan { mono: Vec::new(), denied: 0 }),
+            hello: None,
+            state: State::default(),
+            log: VecDeque::new(),
+            notice: None,
+            room_input: String::new(),
+            logo,
+            glass: crate::glass::enable(cc),
+            session: None,
+            session_since: Instant::now(),
+            connected: false,
+            waiting_since: None,
+            injecting: None,
+            scans,
+            pending: HashMap::new(),
+            joining: None,
+            next_id: 1,
+            started: Instant::now(),
+            settings_path,
+            ctx: cc.egui_ctx.clone(),
+        }
+    }
+
+    pub fn status(&self) -> Status {
+        if self.injecting.is_some() {
+            Status::Injecting
+        } else if self.connected {
+            Status::Connected
+        } else if self.session.is_none() {
+            Status::NoGame
+        } else if self.waiting_since.is_some() {
+            Status::WaitingForAgent
+        } else if self.session_since.elapsed() < LOOK_FOR {
+            Status::Looking
+        } else {
+            Status::Ready
+        }
+    }
+
+    pub fn game_pid(&self) -> Option<u32> {
+        self.session.as_ref().map(|s| s.pid)
+    }
+
+    /// Why a feature cannot be used, if it cannot.
+    pub fn unavailable(&self, id: &str) -> Option<&str> {
+        let feature = self.state.features.iter().find(|f| f.id == id)?;
+        (!feature.available).then(|| feature.reason.as_deref().unwrap_or("unknown reason"))
+    }
+
+    pub fn add_log(&mut self, error: bool, text: impl Into<String>) {
+        if self.log.len() == MAX_LOG {
+            self.log.pop_front();
+        }
+        self.log.push_back(LogLine { at: self.started.elapsed(), error, text: text.into() });
+    }
+
+    fn notify(&mut self, error: bool, text: impl Into<String>) {
+        let text = text.into();
+        self.add_log(error, text.clone());
+        self.notice = Some((Instant::now(), error, text));
+    }
+
+    pub fn send(&mut self, label: &'static str, command: Command) {
+        let id = self.next_id;
+        self.next_id += 1;
+        if self.session.as_ref().is_some_and(|s| s.send(&Envelope { id, command })) {
+            self.pending.insert(id, label);
+        } else {
+            self.notify(true, format!("{label}: not connected to the game"));
+        }
+    }
+
+    pub fn join_room(&mut self, code: String) {
+        self.joining = Some((code.clone(), Instant::now()));
+        self.send(JOIN, Command::JoinRoom { code });
+    }
+
+    pub fn joining(&self) -> Option<&str> {
+        self.joining.as_ref().map(|(code, _)| code.as_str())
+    }
+
+    /// The game accepts a join request before it knows whether it will succeed, so the
+    /// outcome is read from the room it ends up in.
+    fn poll_join(&mut self) {
+        let Some((code, since)) = &self.joining else { return };
+        if self.state.in_room && self.state.room == *code {
+            let text = format!("Joined {code}");
+            self.joining = None;
+            self.notify(false, text);
+        } else if since.elapsed() > JOIN_TIMEOUT {
+            let text = format!("The game did not join {code}. The room may be full, or this account may not be allowed online. The in-game computer shows the reason.");
+            self.joining = None;
+            self.notify(true, text);
+        }
+    }
+
+    pub fn start_injection(&mut self) {
+        let (Some(pid), None) = (self.game_pid(), &self.injecting) else { return };
+        let (tx, rx) = channel();
+        self.injecting = Some(rx);
+        self.add_log(false, format!("Injecting into PID {pid}"));
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let request = injector::Request {
+                pid,
+                dll: AGENT,
+                image_name: "QuietAgent",
+                namespace: "QuietAgent",
+                class: "Loader",
+                method: "Load",
+            };
+            let result = injector::inject(&request, |line| {
+                let _ = tx.send(InjectEvent::Progress(line));
+            });
+            let _ = tx.send(InjectEvent::Done(result.map_err(|e| e.to_string())));
+            ctx.request_repaint();
+        });
+    }
+
+    fn poll_scans(&mut self) {
+        let Some(scan) = self.scans.try_iter().last() else { return };
+        self.scan = scan;
+        let Ok(scan) = &self.scan else { return };
+        let games: Vec<u32> = scan.mono.iter().filter(|p| p.can_inject()).map(|p| p.pid).collect();
+        if let Some(pid) = self.game_pid() {
+            if games.contains(&pid) {
+                return;
+            }
+            self.session = None;
+            self.lost_agent();
+            self.add_log(false, "Gorilla Tag closed");
+        }
+        if let Some(&pid) = games.first() {
+            let ctx = self.ctx.clone();
+            self.session = Some(Session::start(pid, move || ctx.request_repaint()));
+            self.session_since = Instant::now();
+            self.add_log(false, format!("Found Gorilla Tag (PID {pid})"));
+        }
+    }
+
+    fn lost_agent(&mut self) {
+        self.connected = false;
+        self.hello = None;
+        self.waiting_since = None;
+        self.state = State::default();
+        self.pending.clear();
+        self.joining = None;
+    }
+
+    fn poll_injection(&mut self) {
+        let Some(rx) = &self.injecting else { return };
+        for event in rx.try_iter().collect::<Vec<_>>() {
+            match event {
+                InjectEvent::Progress(line) => self.add_log(false, line),
+                InjectEvent::Done(result) => {
+                    self.injecting = None;
+                    match result {
+                        Ok(()) if !self.connected => self.waiting_since = Some(Instant::now()),
+                        Ok(()) => {}
+                        Err(e) => self.notify(true, format!("Injection failed. {e}")),
+                    }
+                }
+            }
+        }
+    }
+
+    fn poll_session(&mut self) {
+        let Some(session) = &self.session else { return };
+        for event in session.events.try_iter().collect::<Vec<_>>() {
+            match event {
+                Event::Connected => {
+                    self.connected = true;
+                    self.waiting_since = None;
+                }
+                Event::Disconnected => {
+                    self.lost_agent();
+                    self.add_log(false, "Agent disconnected");
+                }
+                Event::Problem(text) => self.notify(true, text),
+                Event::Message(message) => self.receive(message),
+            }
+        }
+        if self.waiting_since.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.waiting_since = None;
+            self.notify(true, "The agent loaded but did not answer. Make sure the game is not paused, then try again.");
+        }
+    }
+
+    fn receive(&mut self, message: Message) {
+        match message {
+            Message::Hello(hello) => {
+                self.add_log(false, format!("Connected: game {}, Unity {}", hello.game_version, hello.unity_version));
+                if hello.protocol != PROTOCOL_VERSION || hello.agent_version != env!("CARGO_PKG_VERSION") {
+                    self.notify(true, "The game is running an older agent. Restart Gorilla Tag, then inject again.");
+                } else if self.settings.reapply {
+                    self.reapply();
+                }
+                self.hello = Some(hello);
+                if self.tab == Tab::Connect {
+                    self.tab = Tab::Dashboard;
+                }
+            }
+            Message::State(state) => self.state = state,
+            Message::Result { id, ok, message } => {
+                let label = self.pending.remove(&id).unwrap_or("Command");
+                if label == JOIN && !ok {
+                    self.joining = None;
+                }
+                if ok && label == JOIN {
+                    self.add_log(false, "Join room: request sent");
+                } else if ok && label == REPORT {
+                    self.notify(false, "Report sent");
+                } else if ok {
+                    self.add_log(false, format!("{label}: done"));
+                } else {
+                    self.notify(true, format!("{label}: {}", message.as_deref().unwrap_or("failed")));
+                }
+            }
+            Message::Log { level, message } => self.add_log(level == "error", message),
+            Message::Bye => self.notify(false, "Unloaded. The game's own settings are back."),
+        }
+    }
+
+    fn reapply(&mut self) {
+        let s = self.settings.clone();
+        if s.quality.is_some() {
+            self.send("Quality", Command::SetQuality { value: s.quality });
+        }
+        if s.fps_cap.is_some() {
+            self.send("FPS cap", Command::SetFpsCap { value: s.fps_cap });
+        }
+        if s.render_scale.is_some() {
+            self.send("Render scale", Command::SetRenderScale { value: s.render_scale });
+        }
+        if s.time.is_some() {
+            self.send("Time of day", Command::SetTime { value: s.time });
+        }
+        if s.weather != Weather::Default {
+            self.send("Weather", Command::SetWeather { value: s.weather });
+        }
+    }
+
+    fn save_settings(&mut self) {
+        if self.settings == self.saved {
+            return;
+        }
+        self.saved = self.settings.clone();
+        if let Some(path) = self.settings_path.clone() {
+            if let Err(e) = settings::save(&path, &self.settings) {
+                self.notify(true, format!("Could not save settings: {e}"));
+            }
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.poll_scans();
+        self.poll_injection();
+        self.poll_session();
+        self.poll_join();
+        if self.notice.as_ref().is_some_and(|(at, ..)| at.elapsed() > Duration::from_secs(8)) {
+            self.notice = None;
+        }
+        // Wait for a drag to finish so a slider does not write the file every frame.
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.save_settings();
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4] // ui::show paints the whole window
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        ui::show(self, ui);
+    }
+}

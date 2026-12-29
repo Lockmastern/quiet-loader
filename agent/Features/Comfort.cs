@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace QuietAgent.Features
+{
+    /// <summary>
+    /// Local mute and volume per player. Only the manual mute flag is changed, so mutes
+    /// applied by the game (bans, room mutes, automute) always stay in force. Choices last
+    /// for the current room.
+    /// </summary>
+    public sealed class Comfort : Feature
+    {
+        public override string Id => "comfort";
+
+        sealed class Change
+        {
+            public bool? Mute;
+            public bool OriginalMute;
+            public float? Volume;
+            public AudioSource Source;
+            public float OriginalVolume;
+        }
+
+        readonly Dictionary<int, Change> changes = new Dictionary<int, Change>();
+        string room;
+
+        public override void Probe() => Method(typeof(RigContainer), "SetMuted", typeof(RigContainer.MuteReason), typeof(bool));
+
+        static RigContainer Find(int actor)
+        {
+            var cache = VRRigCache.Instance;
+            if (cache == null) return null;
+            foreach (var rig in VRRigCache.ActiveRigContainers)
+                if (rig != null && rig.Creator != null && rig.Creator.ActorNumber == actor) return rig;
+            return null;
+        }
+
+        static AudioSource VoiceOf(RigContainer rig)
+        {
+            var speaker = rig.Voice != null ? rig.Voice.SpeakerInUse : null;
+            return speaker != null ? speaker.GetComponent<AudioSource>() : null;
+        }
+
+        public override bool Handle(string command, JObject args)
+        {
+            if (command != "set_mute" && command != "set_volume") return false;
+            int actor = (int)args["actor"];
+            var rig = Find(actor);
+            if (rig == null) throw new UserError("That player has left");
+            if (rig.Creator.IsLocal) throw new UserError("That is you");
+            if (!changes.TryGetValue(actor, out var change)) changes[actor] = change = new Change();
+            if (command == "set_mute")
+            {
+                if (!change.Mute.HasValue) change.OriginalMute = rig.IsMutedFor(RigContainer.MuteReason.Manual);
+                change.Mute = (bool)args["value"];
+                rig.SetMuted(RigContainer.MuteReason.Manual, change.Mute.Value);
+            }
+            else
+            {
+                change.Volume = Mathf.Clamp01((float)args["value"]);
+                ApplyVolume(rig, change);
+            }
+            return true;
+        }
+
+        static void ApplyVolume(RigContainer rig, Change change)
+        {
+            var source = VoiceOf(rig);
+            if (source == null || !change.Volume.HasValue) return;
+            if (change.Source != source)
+            {
+                change.Source = source;
+                change.OriginalVolume = source.volume;
+            }
+            if (!Mathf.Approximately(source.volume, change.Volume.Value)) source.volume = change.Volume.Value;
+        }
+
+        public override void Tick()
+        {
+            var network = NetworkSystem.Instance;
+            string current = network != null && network.InRoom ? network.RoomName : null;
+            if (current != room)
+            {
+                // Rigs are reused for other players, so put volumes back before forgetting them.
+                foreach (var change in changes.Values) RestoreVolume(change);
+                changes.Clear();
+                room = current;
+            }
+            List<int> gone = null;
+            foreach (var pair in changes)
+            {
+                var rig = Find(pair.Key);
+                if (rig == null)
+                {
+                    RestoreVolume(pair.Value);
+                    (gone ??= new List<int>()).Add(pair.Key);
+                }
+                else ApplyVolume(rig, pair.Value);
+            }
+            if (gone != null) foreach (int actor in gone) changes.Remove(actor);
+        }
+
+        static void RestoreVolume(Change change)
+        {
+            if (change.Volume.HasValue && change.Source != null) change.Source.volume = change.OriginalVolume;
+        }
+
+        public override void Report(JObject state)
+        {
+            if (!(state["players"] is JArray players)) return;
+            foreach (var player in players)
+            {
+                var rig = (bool)player["local"] ? null : Find((int)player["actor"]);
+                if (rig == null) continue;
+                var source = VoiceOf(rig);
+                player["muted"] = rig.IsMuted;
+                player["volume"] = source != null ? source.volume : (float?)null;
+            }
+        }
+
+        public override void Restore()
+        {
+            foreach (var pair in changes)
+            {
+                RestoreVolume(pair.Value);
+                var rig = Find(pair.Key);
+                if (rig != null && pair.Value.Mute.HasValue)
+                    rig.SetMuted(RigContainer.MuteReason.Manual, pair.Value.OriginalMute);
+            }
+            changes.Clear();
+        }
+    }
+}

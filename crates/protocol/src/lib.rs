@@ -1,0 +1,166 @@
+//! Messages exchanged with the in-game agent: one JSON object per line.
+//! Keep in step with `agent/Runner.cs`.
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Pipe carrying app -> agent commands.
+pub fn command_pipe(pid: u32) -> String {
+    format!(r"\\.\pipe\quiet-loader-{pid}-cmd")
+}
+/// Pipe carrying agent -> app messages.
+pub fn telemetry_pipe(pid: u32) -> String {
+    format!(r"\\.\pipe\quiet-loader-{pid}-out")
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weather {
+    #[default]
+    Default,
+    Clear,
+    Rain,
+}
+
+/// The reasons on the game's own board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportReason {
+    HateSpeech,
+    Cheating,
+    Toxicity,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    /// `None` restores the game's own value, here and below.
+    SetFpsCap { value: Option<i32> },
+    SetRenderScale { value: Option<f32> },
+    SetQuality { value: Option<i32> },
+    SetTime { value: Option<i32> },
+    SetWeather { value: Weather },
+    JoinRoom { code: String },
+    LeaveRoom,
+    SetMute { actor: i32, value: bool },
+    SetVolume { actor: i32, value: f32 },
+    /// Goes to the game's moderators and cannot be taken back.
+    ReportPlayer { actor: i32, reason: ReportReason },
+    Unload,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Envelope {
+    pub id: u64,
+    #[serde(flatten)]
+    pub command: Command,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Feature {
+    pub id: String,
+    pub available: bool,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hello {
+    pub protocol: u32,
+    pub agent_version: String,
+    pub game_version: String,
+    pub unity_version: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Player {
+    pub actor: i32,
+    pub name: String,
+    pub local: bool,
+    pub host: bool,
+    pub muted: bool,
+    /// `None` when the player has no voice stream to adjust.
+    pub volume: Option<f32>,
+    /// Reasons already sent for this player in this room.
+    pub reported: Vec<ReportReason>,
+}
+
+/// Fields the agent cannot read are left at their defaults.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub fps: f32,
+    pub ping: Option<i32>,
+    pub in_room: bool,
+    pub room: String,
+    pub mode: String,
+    pub private: bool,
+    pub players: Vec<Player>,
+    pub vr: bool,
+    pub quality_levels: Vec<String>,
+    pub time_slots: Vec<String>,
+    pub fps_cap: Option<i32>,
+    pub render_scale: Option<f32>,
+    pub quality: Option<i32>,
+    pub time: Option<i32>,
+    pub weather: Weather,
+    pub sky_blocked: Option<String>,
+    pub features: Vec<Feature>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Message {
+    Hello(Hello),
+    State(State),
+    Result { id: u64, ok: bool, #[serde(default)] message: Option<String> },
+    Log { level: String, message: String },
+    Bye,
+}
+
+/// Room codes as the in-game computer accepts them: letters and digits, up to 12.
+pub fn normalize_room_code(input: &str) -> Result<String, &'static str> {
+    let code = input.trim().to_ascii_uppercase();
+    if code.is_empty() {
+        Err("Enter a room code")
+    } else if code.len() > 12 {
+        Err("Room codes are at most 12 characters")
+    } else if !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        Err("Use only letters and numbers")
+    } else {
+        Ok(code)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_wire_format() {
+        let line = serde_json::to_string(&Envelope { id: 7, command: Command::SetFpsCap { value: Some(90) } }).unwrap();
+        assert_eq!(line, r#"{"id":7,"cmd":"set_fps_cap","value":90}"#);
+        let line = serde_json::to_string(&Envelope { id: 8, command: Command::LeaveRoom }).unwrap();
+        assert_eq!(line, r#"{"id":8,"cmd":"leave_room"}"#);
+        let command = Command::ReportPlayer { actor: 3, reason: ReportReason::HateSpeech };
+        let line = serde_json::to_string(&Envelope { id: 9, command }).unwrap();
+        assert_eq!(line, r#"{"id":9,"cmd":"report_player","actor":3,"reason":"hate_speech"}"#);
+        let player: Player = serde_json::from_str(r#"{"actor":3,"reported":["toxicity"]}"#).unwrap();
+        assert_eq!(player.reported, [ReportReason::Toxicity]);
+    }
+
+    #[test]
+    fn partial_state_is_accepted() {
+        let m: Message = serde_json::from_str(r#"{"type":"state","fps":72.5,"ping":null}"#).unwrap();
+        assert!(matches!(m, Message::State(s) if s.fps == 72.5 && s.players.is_empty()));
+    }
+
+    #[test]
+    fn room_codes() {
+        assert_eq!(normalize_room_code(" abc1 ").unwrap(), "ABC1");
+        assert!(normalize_room_code("").is_err());
+        assert!(normalize_room_code("A B").is_err());
+        assert!(normalize_room_code("ABCDEFGHIJKLM").is_err());
+    }
+}

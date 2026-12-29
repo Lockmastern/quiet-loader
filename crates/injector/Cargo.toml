@@ -1,0 +1,17 @@
+[package]
+name = "injector"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+object = { version = "0.41", default-features = false, features = ["read_core", "pe", "std"] }
+windows = { workspace = true, features = [
+  "Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_ToolHelp", "Win32_System_Memory",
+  "Win32_System_ProcessStatus", "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_LibraryLoader"] }
