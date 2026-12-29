@@ -25,7 +25,9 @@ namespace QuietAgent
             var visuals = new Visuals();
             var comfort = new Comfort();
             var modules = new ModuleHost(text => Log("notice", text),
-                new BackgroundSaver(visuals),
+                new SpeedBoost(), new Gravity(), new Fly(), new FlyThroughWalls(), new Platforms(),
+                new NoFog(), new NoParticles(), new BlackAndWhite(), new NameTags(), new BackgroundSaver(visuals),
+                new PlayerBoxes(), new Tracers(), new NoTagFreeze(),
                 new GameVolume(), new BackgroundMute(), new Vibration(),
                 new MuteEveryone(comfort), new JoinNotices());
             features = new Feature[]
@@ -58,6 +60,12 @@ namespace QuietAgent
                 ["id"] = f.Id, ["available"] = f.Unavailable == null, ["reason"] = f.Unavailable,
             }));
             Send(state);
+        }
+
+        void FixedUpdate()
+        {
+            if (stopping) return;
+            foreach (var feature in features) Guard(feature, feature.EveryPhysicsStep);
         }
 
         void Hello()

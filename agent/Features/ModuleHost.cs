@@ -23,6 +23,17 @@ namespace QuietAgent.Features
             foreach (var module in modules) Guard(module, module.Probe);
         }
 
+        /// <summary>
+        /// Players in a normal public room did not agree to play with mods, so restricted modules
+        /// work only alone, in private rooms and in rooms made for mods.
+        /// </summary>
+        static bool RestrictedAllowed()
+        {
+            var network = NetworkSystem.Instance;
+            return network == null || !network.InRoom || network.SessionIsPrivate
+                || (network.GameModeString ?? "").IndexOf("MODDED", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public override bool Handle(string command, JObject args)
         {
             if (command != "set_module") return false;
@@ -31,19 +42,37 @@ namespace QuietAgent.Features
             var value = Optional<float>(args, "value");
             if (value.HasValue && module.Unavailable != null) throw new UserError(module.Unavailable);
             if (value.HasValue && module.Max > module.Min) value = Mathf.Clamp(value.Value, module.Min, module.Max);
-            bool wasOn = module.Value.HasValue;
+            bool wasRunning = module.Value.HasValue && !module.Paused;
             module.Value = value;
-            if (value.HasValue) Guard(module, () => module.Apply(value.Value));
-            else if (wasOn) Guard(module, module.Undo);
+            module.Paused = module.Restricted && !RestrictedAllowed();
+            if (value.HasValue && !module.Paused) Guard(module, () => module.Apply(value.Value));
+            else if (wasRunning) Guard(module, module.Undo);
             if (module.Unavailable != null) throw new UserError(module.Unavailable);
             return true;
         }
 
-        public override void Tick()
+        void Run(Action<Module, float> action)
         {
             foreach (var module in modules)
-                if (module.Value.HasValue) Guard(module, () => module.Apply(module.Value.Value));
+                if (module.Value.HasValue && !module.Paused) Guard(module, () => action(module, module.Value.Value));
         }
+
+        public override void EveryFrame()
+        {
+            bool allowed = RestrictedAllowed();
+            foreach (var module in modules)
+            {
+                bool pause = module.Restricted && !allowed;
+                if (pause == module.Paused) continue;
+                module.Paused = pause;
+                if (pause && module.Value.HasValue) Guard(module, module.Undo);
+            }
+            Run((module, value) => module.EveryFrame(value));
+        }
+
+        public override void Tick() => Run((module, value) => module.Apply(value));
+
+        public override void EveryPhysicsStep() => Run((module, value) => module.EveryPhysicsStep(value));
 
         static void Guard(Module module, Action action)
         {

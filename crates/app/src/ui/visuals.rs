@@ -1,8 +1,8 @@
-use super::section;
+use super::{modules, section};
 use super::widgets::{card, divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
 use crate::app::App;
 use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
-use protocol::{Command, Weather};
+use protocol::{Category, Command, Weather};
 
 /// True once an edit is finished, so dragging does not send a command per frame.
 fn finished(r: &Response) -> bool {
@@ -60,11 +60,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.send("Weather", Command::SetWeather { value });
         }
     });
+    ui.add_space(12.0);
+    modules::groups(app, ui, Category::Visual);
     footnote(ui, "Only you see these changes.");
     ui.add_space(12.0);
 
     card(ui, |ui| {
-        row(ui, "Remember these settings", "Apply them again whenever I connect", |ui| {
+        row(ui, "Remember these settings", "And every module, whenever I connect", |ui| {
             toggle(ui, &mut app.settings.reapply, "Remember these settings")
         });
     });

@@ -1,10 +1,10 @@
 //! Joining and leaving at the top, then the leaderboard.
-use super::section;
+use super::{modules, section};
 use super::theme::*;
 use super::widgets::{button, button_edge, caption, card, chip, field_edge, list, divider, empty, footnote, mute_button, primary_button, row, stats, track, warning};
 use crate::app::{App, REPORT};
 use egui::{self, text::LayoutJob, vec2, Align, Button, FontId, Label, Layout, Margin, RichText, TextEdit, TextFormat, Ui};
-use protocol::{normalize_room_code, Command, Player, ReportReason};
+use protocol::{normalize_room_code, Category, Command, Player, ReportReason};
 
 const REASONS: [(ReportReason, &str); 3] = [
     (ReportReason::HateSpeech, "Hate speech"),
@@ -16,6 +16,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     join_or_leave(app, ui);
     ui.add_space(12.0);
     leaderboard(app, ui);
+    ui.add_space(12.0);
+    modules::groups(app, ui, Category::Room);
 }
 
 fn join_or_leave(app: &mut App, ui: &mut Ui) {

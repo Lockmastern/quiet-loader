@@ -5,6 +5,7 @@ namespace QuietAgent.Modules
         public override string Id => "vibration";
         public override string Name => "Controller vibration";
         public override string About => "Strength when you touch things, tag or get tagged";
+        public override Category Category => Category.General;
         public override string Group => "Hands";
         public override float Max => 100;
         public override float Step => 5;

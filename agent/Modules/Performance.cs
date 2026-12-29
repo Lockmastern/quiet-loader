@@ -10,7 +10,8 @@ namespace QuietAgent.Modules
         public override string Id => "background_saver";
         public override string Name => "Save power in the background";
         public override string About => "30 FPS while another window is in front. Not in VR";
-        public override string Group => "Performance";
+        public override Category Category => Category.Visual;
+        public override string Group => "Power";
 
         // Visuals owns the frame rate, so the two cannot overwrite each other.
         public override void Apply(float value) => visuals.SetSaver(true);

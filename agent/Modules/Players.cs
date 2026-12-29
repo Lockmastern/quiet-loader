@@ -11,8 +11,9 @@ namespace QuietAgent.Modules
 
         public override string Id => "mute_everyone";
         public override string Name => "Mute everyone";
-        public override string About => "New players too. You can still unmute single players in Room";
-        public override string Group => "Players";
+        public override string About => "New players too. You can still unmute single players above";
+        public override Category Category => Category.Room;
+        public override string Group => "Room tools";
 
         public override void Apply(float value)
         {
@@ -27,7 +28,8 @@ namespace QuietAgent.Modules
         public override string Id => "join_notices";
         public override string Name => "Tell me who joins and leaves";
         public override string About => "Shows a message here and adds it to the log";
-        public override string Group => "Players";
+        public override Category Category => Category.Room;
+        public override string Group => "Room tools";
         string room;
         Dictionary<int, string> known;
 

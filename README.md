@@ -22,15 +22,18 @@ sound when it starts and when you switch tabs, using the first one it finds:
 
 | Tab | What it does |
 |---|---|
-| Dashboard | FPS, VR or monitor, game version |
-| Visuals | FPS cap, render scale, quality, time of day, weather |
-| Modules | Save power in the background, game volume, mute in the background, controller vibration, mute everyone, join and leave messages |
-| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and mute, volume and report per player |
+| Dashboard | FPS, VR or monitor, game version, game volume, mute in the background, controller vibration |
+| Movement | Speed boost, gravity, fly, go through walls while flying, platforms |
+| Visuals | FPS cap, render scale, quality, time of day, weather, no fog, no particles, black and white, names above players, save power in the background |
+| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and mute, volume and report per player. Also mute everyone, and join and leave messages |
+| Advantage | Boxes around players and lines to them through walls, no tag freeze |
 
 ## Limits
 
 - **Account risk:** mods can be against the game's rules. Quiet Loader does not hide from or
   interfere with the game's reporting.
+- **Movement and Advantage** work while you are alone, in private rooms and in modded rooms. In normal
+  public rooms they pause, because the other players did not agree to play with mods.
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot
   be taken back, and each reason can be sent once per player per room.
@@ -66,8 +69,8 @@ inject into the game's real Mono runtime in a separate test process; the game is
 
 ## Add a module
 
-1. Write a class in `agent/Modules` that extends `Module`: its id, name, text and group, `Apply` to switch it on and
-   `Undo` to put everything back. Give it `Min` and `Max` for a slider.
+1. Write a class in `agent/Modules` that extends `Module`: its id, name, text, category (the tab) and group, `Apply` to switch it on and
+   `Undo` to put everything back. `EveryFrame` and `EveryPhysicsStep` are there for what must run more often. Give it `Min` and `Max` for a slider.
 2. Add it to the list in `Runner.Awake`, next to the others of its group.
 3. Raise the version in `Cargo.toml` and `agent/QuietAgent.csproj`, then restart the game.
 

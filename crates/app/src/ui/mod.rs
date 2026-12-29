@@ -24,18 +24,20 @@ use crate::app::{App, Status, Tab};
 use egui::{
     self, vec2, Align2, Color32, CornerRadius, FontId, Frame, Label, Margin, RichText, Shadow, Stroke, Ui,
 };
+use protocol::Category;
 use theme::*;
 use widgets::{caption, card, icon, icons, primary_button, warning};
 
 pub use layout::show;
 pub use theme::apply as style;
 
-const TABS: [(Tab, &str, &str); 6] = [
+const TABS: [(Tab, &str, &str); 7] = [
     (Tab::Connect, "Connect", icons::LINK),
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
+    (Tab::Movement, "Movement", icons::WALK),
     (Tab::Visuals, "Visuals", icons::SUN),
-    (Tab::Modules, "Modules", icons::PUZZLE),
     (Tab::Room, "Room", icons::PEOPLE),
+    (Tab::Advantage, "Advantage", icons::BOLT),
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
 
@@ -86,8 +88,9 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         }
         Tab::Dashboard => dashboard::show(app, ui),
         Tab::Visuals => visuals::show(app, ui),
-        Tab::Modules => modules::show(app, ui),
+        Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),
+        Tab::Advantage => modules::page(app, ui, Category::Advantage),
     }
 }
 

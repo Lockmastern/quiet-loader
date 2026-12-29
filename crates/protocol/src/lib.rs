@@ -88,6 +88,20 @@ pub struct Player {
     pub reported: Vec<ReportReason>,
 }
 
+/// The tab that lists a module.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+    Movement,
+    Visual,
+    Room,
+    Advantage,
+    /// Also stands for categories this version does not know.
+    #[default]
+    #[serde(other)]
+    General,
+}
+
 /// A module as the agent describes it. One with a range has a slider.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -95,6 +109,7 @@ pub struct Module {
     pub id: String,
     pub name: String,
     pub about: String,
+    pub category: Category,
     pub group: String,
     pub min: f32,
     pub max: f32,
@@ -103,6 +118,8 @@ pub struct Module {
     pub suffix: String,
     /// `None` while it is off.
     pub value: Option<f32>,
+    /// On, but waiting because this is a normal public room.
+    pub paused: bool,
     pub unavailable: Option<String>,
 }
 
@@ -178,6 +195,17 @@ mod tests {
     fn partial_state_is_accepted() {
         let m: Message = serde_json::from_str(r#"{"type":"state","fps":72.5,"ping":null}"#).unwrap();
         assert!(matches!(m, Message::State(s) if s.fps == 72.5 && s.players.is_empty()));
+    }
+
+    #[test]
+    fn module_categories() {
+        let category = |name: &str| {
+            let text = format!(r#"{{"id":"a","category":"{name}"}}"#);
+            serde_json::from_str::<Module>(&text).unwrap().category
+        };
+        assert_eq!(category("advantage"), Category::Advantage);
+        assert_eq!(category("general"), Category::General);
+        assert_eq!(category("from the future"), Category::General);
     }
 
     #[test]

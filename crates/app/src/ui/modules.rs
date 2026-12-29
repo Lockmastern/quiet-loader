@@ -1,13 +1,23 @@
-//! Every module the agent offers. Names, texts and ranges come from the agent.
+//! The modules the agent offers. Names, texts, ranges and categories come from the agent.
 use super::section;
 use super::visuals::optional_slider;
-use super::widgets::{divider, footnote, row, toggle};
+use super::widgets::{divider, footnote, row, toggle, warning};
 use crate::app::App;
 use egui::Ui;
-use protocol::{Command, Module};
+use protocol::{Category, Command, Module};
 
-pub fn show(app: &mut App, ui: &mut Ui) {
-    let modules = app.state.modules.clone();
+/// A tab with nothing but modules that change the game for others.
+pub fn page(app: &mut App, ui: &mut Ui, category: Category) {
+    if app.state.modules.iter().any(|m| m.category == category && m.paused) {
+        warning(ui, "Paused: this is a normal public room.");
+    }
+    groups(app, ui, category);
+    footnote(ui, "These work while you are alone, in private rooms and in modded rooms. They pause in normal public rooms.");
+}
+
+/// The modules of one category, with a card for each group.
+pub fn groups(app: &mut App, ui: &mut Ui, category: Category) {
+    let modules: Vec<Module> = app.state.modules.iter().filter(|m| m.category == category).cloned().collect();
     for group in modules.chunk_by(|a, b| a.group == b.group) {
         section(app, ui, "modules", &group[0].group, |app, ui| {
             for (i, module) in group.iter().enumerate() {
@@ -27,7 +37,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
         ui.add_space(12.0);
     }
-    footnote(ui, "These change only your own game.");
 }
 
 /// Returns the new value after an edit, and whether the edit is finished.

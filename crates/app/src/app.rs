@@ -25,9 +25,10 @@ const MAX_LOG: usize = 500;
 pub enum Tab {
     Connect,
     Dashboard,
+    Movement,
     Visuals,
-    Modules,
     Room,
+    Advantage,
     Log,
 }
 

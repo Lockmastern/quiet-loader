@@ -31,6 +31,7 @@ namespace QuietAgent.Modules
         public override string Id => "game_volume";
         public override string Name => "Game volume";
         public override string About => "Everything, voices included";
+        public override Category Category => Category.General;
         public override string Group => "Sound";
         public override float Max => 100;
         public override float Step => 5;
@@ -46,6 +47,7 @@ namespace QuietAgent.Modules
         public override string Id => "background_mute";
         public override string Name => "Mute in the background";
         public override string About => "Silent while another window is in front. Not in VR";
+        public override Category Category => Category.General;
         public override string Group => "Sound";
 
         public override void Apply(float value) =>

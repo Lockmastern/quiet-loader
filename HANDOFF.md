@@ -18,12 +18,13 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 | `crates/injector` | Process detection, Mono exports, x64 stub, injection |
 | `crates/protocol` | Messages. Keep in step with `agent/Runner.cs` |
 | `crates/app/src/app.rs` | App state: scanning, injecting, connection, settings |
-| `crates/app/src/ui/` | One file per tab: connect, dashboard, visuals, room, log |
+| `crates/app/src/ui/` | One file per tab: connect, dashboard, visuals, room, log. `modules.rs` draws Movement, Advantage and the modules inside the other tabs |
 | `agent/` | C# agent, one feature per file. Built and embedded by `crates/app/build.rs` |
 
 ## What I decided
 
-- No movement mods. Local changes only.
+- Modules are sorted into tabs: Movement, Visuals, Room and Advantage. General ones are on the Dashboard. Many more are planned.
+- Movement and Advantage modules pause in normal public rooms (`ModuleHost.RestrictedAllowed`). Keep that.
 - Window has no title bar. Minimize, maximize and close sit inside it.
 - No camera features (removed on request).
 - The Room tab has join/leave on top, then a leaderboard with ping, player count, code, mode, mute, volume, report and master client.
@@ -46,7 +47,9 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 
 ## Modules
 
-`agent/Modules` has one class per module. `ModuleHost` runs them and describes them to the app, which lists them in the Modules tab, so a new module needs no Rust code. The README explains how to add one. Check each one in the running game: "lower texture detail" and "turn off edge smoothing" were removed because they changed a setting but nothing on screen.
+`agent/Modules` has one class per module. `ModuleHost` runs them and describes them to the app, which lists each one in the tab of its `Category`, so a new module needs no Rust code. The README explains how to add one. Check each one in the running game: "lower texture detail" and "turn off edge smoothing" were removed because they changed a setting but nothing on screen, and "full brightness" was dropped because light maps and ambient light could not brighten the map.
+
+The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so speed boost uses `siJumpMultiplier`. Boxes, lines, names and no tag freeze were tried on a stand-in, not on real players, and flying and platforms with simulated buttons, not in VR.
 
 ## Traps
 
