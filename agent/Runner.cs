@@ -4,6 +4,7 @@ using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using QuietAgent.Features;
+using QuietAgent.Modules;
 using UnityEngine;
 
 namespace QuietAgent
@@ -13,8 +14,7 @@ namespace QuietAgent
     {
         const int Protocol = 1; // keep in step with crates/protocol
 
-        readonly Feature[] features =
-            { new Dashboard(), new Visuals(), new Sky(), new Room(), new Comfort(), new Reporting() };
+        Feature[] features;
         Pipes pipes;
         int greeted;
         float nextTick;
@@ -22,6 +22,14 @@ namespace QuietAgent
 
         void Awake()
         {
+            var visuals = new Visuals();
+            var comfort = new Comfort();
+            var modules = new ModuleHost(text => Log("notice", text),
+                new BackgroundSaver(visuals),
+                new GameVolume(), new BackgroundMute(), new Vibration(),
+                new MuteEveryone(comfort), new JoinNotices());
+            features = new Feature[]
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Reporting(), modules };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }

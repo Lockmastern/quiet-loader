@@ -17,6 +17,8 @@ const SCAN_EVERY: Duration = Duration::from_secs(2);
 const LOOK_FOR: Duration = Duration::from_secs(2);
 /// The name check and connecting take a few seconds.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
+/// The agent cannot answer while the game is still loading.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_LOG: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,6 +26,7 @@ pub enum Tab {
     Connect,
     Dashboard,
     Visuals,
+    Modules,
     Room,
     Log,
 }
@@ -67,7 +70,7 @@ pub struct App {
     waiting_since: Option<Instant>,
     injecting: Option<Receiver<InjectEvent>>,
     scans: Receiver<Result<Scan, String>>,
-    pending: HashMap<u64, &'static str>,
+    pending: HashMap<u64, String>,
     joining: Option<(String, Instant)>,
     next_id: u64,
     started: Instant,
@@ -161,7 +164,8 @@ impl App {
         self.notice = Some((Instant::now(), error, text));
     }
 
-    pub fn send(&mut self, label: &'static str, command: Command) {
+    pub fn send(&mut self, label: impl Into<String>, command: Command) {
+        let label = label.into();
         let id = self.next_id;
         self.next_id += 1;
         if self.session.as_ref().is_some_and(|s| s.send(&Envelope { id, command })) {
@@ -281,7 +285,7 @@ impl App {
                 Event::Message(message) => self.receive(message),
             }
         }
-        if self.waiting_since.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
+        if self.waiting_since.is_some_and(|t| t.elapsed() > ANSWER_TIMEOUT) {
             self.waiting_since = None;
             self.notify(true, "The agent loaded but did not answer. Make sure the game is not paused, then try again.");
         }
@@ -295,6 +299,8 @@ impl App {
                     self.notify(true, "The game is running an older agent. Restart Gorilla Tag, then inject again.");
                 } else if self.settings.reapply {
                     self.reapply();
+                } else {
+                    self.settings.modules.clear(); // They are all off now.
                 }
                 self.hello = Some(hello);
                 if self.tab == Tab::Connect {
@@ -303,7 +309,7 @@ impl App {
             }
             Message::State(state) => self.state = state,
             Message::Result { id, ok, message } => {
-                let label = self.pending.remove(&id).unwrap_or("Command");
+                let label = self.pending.remove(&id).unwrap_or_else(|| "Command".into());
                 if label == JOIN && !ok {
                     self.joining = None;
                 }
@@ -317,6 +323,7 @@ impl App {
                     self.notify(true, format!("{label}: {}", message.as_deref().unwrap_or("failed")));
                 }
             }
+            Message::Log { level, message } if level == "notice" => self.notify(false, message),
             Message::Log { level, message } => self.add_log(level == "error", message),
             Message::Bye => self.notify(false, "Unloaded. The game's own settings are back."),
         }
@@ -338,6 +345,9 @@ impl App {
         }
         if s.weather != Weather::Default {
             self.send("Weather", Command::SetWeather { value: s.weather });
+        }
+        for (module, value) in s.modules {
+            self.send("Module", Command::SetModule { module, value: Some(value) });
         }
     }
 

@@ -13,7 +13,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     section(app, ui, "visuals", "Performance", |app, ui| {
         let mut on = app.settings.fps_cap.is_some();
         let mut cap = app.settings.fps_cap.unwrap_or(120) as f32;
-        if let Some(done) = optional_slider(ui, "FPS cap", &mut on, &mut cap, 30.0..=500.0, 1.0, " fps") {
+        if let Some(done) = optional_slider(ui, "FPS cap", "", &mut on, &mut cap, 30.0..=500.0, 1.0, " fps") {
             app.settings.fps_cap = on.then_some(cap.round() as i32);
             if done {
                 app.send("FPS cap", Command::SetFpsCap { value: app.settings.fps_cap });
@@ -23,7 +23,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
         let mut on = app.settings.render_scale.is_some();
         let mut percent = app.settings.render_scale.unwrap_or(1.0) * 100.0;
-        if let Some(done) = optional_slider(ui, "Render scale", &mut on, &mut percent, 50.0..=200.0, 5.0, "%") {
+        if let Some(done) = optional_slider(ui, "Render scale", "", &mut on, &mut percent, 50.0..=200.0, 5.0, "%") {
             app.settings.render_scale = on.then_some(percent / 100.0);
             if done {
                 app.send("Render scale", Command::SetRenderScale { value: app.settings.render_scale });
@@ -71,16 +71,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 /// A switch and a slider that works while the switch is on. Returns whether the edit is finished.
-fn optional_slider(
+pub fn optional_slider(
     ui: &mut Ui,
     name: &str,
+    about: &str,
     on: &mut bool,
     value: &mut f32,
     range: std::ops::RangeInclusive<f32>,
     step: f32,
     suffix: &str,
 ) -> Option<bool> {
-    row(ui, name, "", |ui| {
+    row(ui, name, about, |ui| {
         let toggled = toggle(ui, on, name).changed();
         let size = vec2(ui.available_width(), 30.0);
         let enabled = *on;

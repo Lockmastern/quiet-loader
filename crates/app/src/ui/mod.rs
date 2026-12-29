@@ -8,6 +8,7 @@ pub mod sound;
 #[cfg_attr(not(feature = "lite"), path = "glass/layout.rs")]
 mod layout;
 mod log;
+mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
 mod parts;
@@ -29,10 +30,11 @@ use widgets::{caption, card, icon, icons, primary_button, warning};
 pub use layout::show;
 pub use theme::apply as style;
 
-const TABS: [(Tab, &str, &str); 5] = [
+const TABS: [(Tab, &str, &str); 6] = [
     (Tab::Connect, "Connect", icons::LINK),
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
     (Tab::Visuals, "Visuals", icons::SUN),
+    (Tab::Modules, "Modules", icons::PUZZLE),
     (Tab::Room, "Room", icons::PEOPLE),
     (Tab::Log, "Log", icons::DOCUMENT),
 ];
@@ -84,6 +86,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         }
         Tab::Dashboard => dashboard::show(app, ui),
         Tab::Visuals => visuals::show(app, ui),
+        Tab::Modules => modules::show(app, ui),
         Tab::Room => room::show(app, ui),
     }
 }

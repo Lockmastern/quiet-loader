@@ -1,0 +1,86 @@
+//! Every module the agent offers. Names, texts and ranges come from the agent.
+use super::section;
+use super::visuals::optional_slider;
+use super::widgets::{divider, footnote, row, toggle};
+use crate::app::App;
+use egui::Ui;
+use protocol::{Command, Module};
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let modules = app.state.modules.clone();
+    for group in modules.chunk_by(|a, b| a.group == b.group) {
+        section(app, ui, "modules", &group[0].group, |app, ui| {
+            for (i, module) in group.iter().enumerate() {
+                if i > 0 {
+                    divider(ui);
+                }
+                let saved = app.settings.modules.get(&module.id).copied();
+                let Some((value, finished)) = line(ui, module, saved) else { continue };
+                match value {
+                    Some(value) => app.settings.modules.insert(module.id.clone(), value),
+                    None => app.settings.modules.remove(&module.id),
+                };
+                if finished {
+                    app.send(module.name.clone(), Command::SetModule { module: module.id.clone(), value });
+                }
+            }
+        });
+        ui.add_space(12.0);
+    }
+    footnote(ui, "These change only your own game.");
+}
+
+/// Returns the new value after an edit, and whether the edit is finished.
+fn line(ui: &mut Ui, module: &Module, saved: Option<f32>) -> Option<(Option<f32>, bool)> {
+    if let Some(reason) = &module.unavailable {
+        row(ui, &module.name, "Not available in this game version", |ui| ui.weak("Off").on_hover_text(reason));
+        return None;
+    }
+    let mut on = saved.is_some();
+    let mut value = saved.unwrap_or(module.default);
+    let finished = if module.max > module.min {
+        let range = module.min..=module.max;
+        optional_slider(ui, &module.name, &module.about, &mut on, &mut value, range, module.step, &module.suffix)?
+    } else {
+        row(ui, &module.name, &module.about, |ui| toggle(ui, &mut on, &module.name).changed().then_some(true))?
+    };
+    Some((on.then_some(value), finished))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::widgets::tests::{frame, press};
+    use super::*;
+    use egui::{pos2, Context, Event};
+
+    /// Clicks at several places along the row and returns every edit.
+    fn click_along(module: &Module, saved: Option<f32>) -> Vec<(Option<f32>, bool)> {
+        let mut edits = Vec::new();
+        for x in (4..600).step_by(8) {
+            let (ctx, at) = (Context::default(), pos2(x as f32, 18.0));
+            for events in [vec![], vec![Event::PointerMoved(at)], vec![press(at, true)], vec![press(at, false)]] {
+                edits.extend(frame(&ctx, events, |ui| line(ui, module, saved)));
+            }
+        }
+        edits
+    }
+
+    #[test]
+    fn switches_and_sliders_report_edits() {
+        let mut module = Module { name: "A".into(), default: 1.0, step: 1.0, ..Default::default() };
+        let edits = click_along(&module, None);
+        assert!(!edits.is_empty() && edits.iter().all(|e| *e == (Some(1.0), true)));
+        assert!(click_along(&module, Some(1.0)).iter().all(|e| *e == (None, true)));
+
+        module.max = 100.0;
+        module.default = 50.0;
+        // The slider does nothing until the module is on.
+        assert!(click_along(&module, None).iter().all(|e| *e == (Some(50.0), true)));
+        let edits = click_along(&module, Some(50.0));
+        assert!(edits.contains(&(None, true)));
+        assert!(edits.iter().any(|(value, _)| value.is_some_and(|v| v > 80.0)));
+
+        module.unavailable = Some("missing".into());
+        assert!(click_along(&module, Some(50.0)).is_empty());
+    }
+}

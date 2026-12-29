@@ -1,6 +1,6 @@
 pub mod app;
 #[cfg(all(feature = "glass", feature = "lite"))]
-compile_error!("build lite with --no-default-features");
+compile_error!("build glass with --no-default-features");
 
 #[cfg(feature = "glass")]
 pub mod glass;

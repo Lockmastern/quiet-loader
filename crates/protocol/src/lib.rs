@@ -46,6 +46,8 @@ pub enum Command {
     SetVolume { actor: i32, value: f32 },
     /// Goes to the game's moderators and cannot be taken back.
     ReportPlayer { actor: i32, reason: ReportReason },
+    /// `None` switches the module off.
+    SetModule { module: String, value: Option<f32> },
     Unload,
 }
 
@@ -86,6 +88,24 @@ pub struct Player {
     pub reported: Vec<ReportReason>,
 }
 
+/// A module as the agent describes it. One with a range has a slider.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Module {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub group: String,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    pub default: f32,
+    pub suffix: String,
+    /// `None` while it is off.
+    pub value: Option<f32>,
+    pub unavailable: Option<String>,
+}
+
 /// Fields the agent cannot read are left at their defaults.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -107,6 +127,7 @@ pub struct State {
     pub weather: Weather,
     pub sky_blocked: Option<String>,
     pub features: Vec<Feature>,
+    pub modules: Vec<Module>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -146,6 +167,9 @@ mod tests {
         let command = Command::ReportPlayer { actor: 3, reason: ReportReason::HateSpeech };
         let line = serde_json::to_string(&Envelope { id: 9, command }).unwrap();
         assert_eq!(line, r#"{"id":9,"cmd":"report_player","actor":3,"reason":"hate_speech"}"#);
+        let command = Command::SetModule { module: "vibration".into(), value: None };
+        let line = serde_json::to_string(&Envelope { id: 10, command }).unwrap();
+        assert_eq!(line, r#"{"id":10,"cmd":"set_module","module":"vibration","value":null}"#);
         let player: Player = serde_json::from_str(r#"{"actor":3,"reported":["toxicity"]}"#).unwrap();
         assert_eq!(player.reported, [ReportReason::Toxicity]);
     }

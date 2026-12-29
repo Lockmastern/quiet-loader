@@ -4,10 +4,10 @@ version.workspace = true
 edition.workspace = true
 
 [features]
-default = ["glass"]
-# See-through window drawn by the graphics card.
+default = ["lite"]
+# See-through window drawn by the graphics card. No longer in use. Build it with --no-default-features.
 glass = ["dep:eframe", "dep:wgpu", "egui/default_fonts"]
-# Plain PyQt5-style window drawn on the CPU, which needs far less memory. Build it without glass.
+# Classic Windows / PyQt5 style drawn on the CPU, which needs far less memory.
 lite = ["dep:egui-winit", "dep:winit"]
 
 [[bin]]

@@ -1,12 +1,13 @@
 //! Settings kept in %APPDATA%\QuietLoader\settings.json.
 use protocol::Weather;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Send the saved visual settings when the agent connects.
+    /// Send the saved visual settings and modules when the agent connects.
     pub reapply: bool,
     pub fps_cap: Option<i32>,
     pub render_scale: Option<f32>,
@@ -14,6 +15,8 @@ pub struct Settings {
     pub time: Option<i32>,
     pub weather: Weather,
     pub rooms: Vec<String>,
+    /// Values of the modules that are on.
+    pub modules: BTreeMap<String, f32>,
 }
 
 impl Default for Settings {
@@ -26,6 +29,7 @@ impl Default for Settings {
             time: None,
             weather: Weather::Default,
             rooms: Vec::new(),
+            modules: BTreeMap::new(),
         }
     }
 }

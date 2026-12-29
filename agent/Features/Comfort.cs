@@ -17,6 +17,8 @@ namespace QuietAgent.Features
         {
             public bool? Mute;
             public bool OriginalMute;
+            // Muted by MuteEveryone and not touched by the user since.
+            public bool Automatic;
             public float? Volume;
             public AudioSource Source;
             public float OriginalVolume;
@@ -53,6 +55,7 @@ namespace QuietAgent.Features
             if (command == "set_mute")
             {
                 if (!change.Mute.HasValue) change.OriginalMute = rig.IsMutedFor(RigContainer.MuteReason.Manual);
+                change.Automatic = false;
                 change.Mute = (bool)args["value"];
                 rig.SetMuted(RigContainer.MuteReason.Manual, change.Mute.Value);
             }
@@ -62,6 +65,35 @@ namespace QuietAgent.Features
                 ApplyVolume(rig, change);
             }
             return true;
+        }
+
+        /// <summary>Leaves alone players the user has muted or unmuted.</summary>
+        internal void MuteEveryone()
+        {
+            var cache = VRRigCache.Instance;
+            if (cache == null) return;
+            foreach (var rig in VRRigCache.ActiveRigContainers)
+            {
+                if (rig == null || rig.Creator == null || rig.Creator.IsNull || rig.Creator.IsLocal) continue;
+                int actor = rig.Creator.ActorNumber;
+                if (!changes.TryGetValue(actor, out var change)) changes[actor] = change = new Change();
+                if (change.Mute.HasValue) continue;
+                change.OriginalMute = rig.IsMutedFor(RigContainer.MuteReason.Manual);
+                change.Mute = change.Automatic = true;
+                rig.SetMuted(RigContainer.MuteReason.Manual, true);
+            }
+        }
+
+        internal void UnmuteEveryone()
+        {
+            foreach (var pair in changes)
+            {
+                if (!pair.Value.Automatic) continue;
+                pair.Value.Automatic = false;
+                pair.Value.Mute = null;
+                var rig = Find(pair.Key);
+                if (rig != null) rig.SetMuted(RigContainer.MuteReason.Manual, pair.Value.OriginalMute);
+            }
         }
 
         static void ApplyVolume(RigContainer rig, Change change)

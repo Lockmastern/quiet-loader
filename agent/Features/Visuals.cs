@@ -12,7 +12,9 @@ namespace QuietAgent.Features
     {
         public override string Id => "visuals";
 
+        const int SaverCap = 30;
         int? cap, quality;
+        bool saver, capped;
         float? scale;
         int originalCap, originalVSync, originalQuality;
         float originalEyeScale;
@@ -33,18 +35,35 @@ namespace QuietAgent.Features
 
         void SetCap(int? value)
         {
-            if (value.HasValue && !cap.HasValue)
+            cap = value.HasValue ? Mathf.Clamp(value.Value, 30, 500) : (int?)null;
+            ApplyCap();
+        }
+
+        /// <summary>Whether to slow down while another window is in front.</summary>
+        internal void SetSaver(bool value)
+        {
+            saver = value;
+            ApplyCap();
+        }
+
+        void ApplyCap()
+        {
+            bool saving = saver && !Application.isFocused && !XRSettings.isDeviceActive;
+            int? want = saving ? SaverCap : cap;
+            if (want.HasValue && !capped)
             {
                 originalCap = Application.targetFrameRate;
                 originalVSync = QualitySettings.vSyncCount;
             }
-            else if (!value.HasValue && cap.HasValue)
+            else if (!want.HasValue && capped)
             {
                 Application.targetFrameRate = originalCap;
                 QualitySettings.vSyncCount = originalVSync;
             }
-            cap = value.HasValue ? Mathf.Clamp(value.Value, 30, 500) : (int?)null;
-            Tick();
+            capped = want.HasValue;
+            if (!capped) return;
+            if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
+            if (Application.targetFrameRate != want.Value) Application.targetFrameRate = want.Value;
         }
 
         void SetScale(float? value)
@@ -77,11 +96,7 @@ namespace QuietAgent.Features
         // The game sets some of these itself, for example on scene changes.
         public override void Tick()
         {
-            if (cap.HasValue)
-            {
-                if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
-                if (Application.targetFrameRate != cap.Value) Application.targetFrameRate = cap.Value;
-            }
+            ApplyCap();
             if (!scale.HasValue) return;
             if (XRSettings.isDeviceActive)
             {
@@ -108,6 +123,7 @@ namespace QuietAgent.Features
         {
             SetScale(null);
             SetQuality(null);
+            saver = false;
             SetCap(null);
         }
     }

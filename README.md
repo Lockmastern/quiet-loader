@@ -11,14 +11,10 @@ Nothing is drawn in the game and nothing is written to the game folder.
 3. Closing the window leaves your settings active. Opening it again reconnects by itself.
 4. **Log > Unload from game** puts back every setting the menu changed.
 
-There are two versions with the same features:
+It does not need BepInEx or any other mod loader, and it also works next to them.
 
-| Version | Look | Memory |
-|---|---|---|
-| `quiet-loader.exe` | See-through glass, drawn by the graphics card | About 200 MB |
-| `quiet-loader-lite.exe` | Classic Windows / PyQt5 style, drawn on the CPU | About 10 MB |
-
-The light version plays a sound when it starts and when you switch tabs. It uses the first one it finds:
+The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory. It plays a
+sound when it starts and when you switch tabs, using the first one it finds:
 
 1. Your own `sounds\startup.wav` and `sounds\tab.wav`, in a `sounds` folder next to the exe.
 2. `Windows XP Print complete.wav` and `Windows XP Ding.wav` in `C:\Windows\Media`.
@@ -28,6 +24,7 @@ The light version plays a sound when it starts and when you switch tabs. It uses
 |---|---|
 | Dashboard | FPS, VR or monitor, game version |
 | Visuals | FPS cap, render scale, quality, time of day, weather |
+| Modules | Save power in the background, game volume, mute in the background, controller vibration, mute everyone, join and leave messages |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and mute, volume and report per player |
 
 ## Limits
@@ -51,10 +48,8 @@ Needs Rust (MSVC), Visual Studio C++ tools, the .NET SDK (8 or later) and an ins
 of the game. Set `GORILLA_TAG_DIR` if the game is not in the default Meta folder.
 
 ```powershell
-cargo build --release                                           # glass
-cargo build --release --no-default-features --features lite     # lite
+cargo build --release     # quiet-loader-lite.exe
 cargo test --workspace
-cargo test -p quiet-loader --no-default-features --features lite
 ```
 
 If the project is in OneDrive, set `CARGO_TARGET_DIR` to a folder outside it. The tests
@@ -64,6 +59,16 @@ inject into the game's real Mono runtime in a separate test process; the game is
 |---|---|
 | `crates/injector` | Process detection and injection |
 | `crates/protocol` | Messages between the window and the agent |
-| `crates/app` | Window, pipe server, settings. `src/ui/glass` and `src/ui/lite` hold the two looks |
+| `crates/app` | Window, pipe server, settings. `src/ui/lite` is the look. `src/ui/glass` is an older one that needs 200 MB |
 | `agent` | C# code that runs in the game |
+| `agent/Modules` | One class per module |
 | `agent-tests` | Stand-in for the game, used by the pipe test |
+
+## Add a module
+
+1. Write a class in `agent/Modules` that extends `Module`: its id, name, text and group, `Apply` to switch it on and
+   `Undo` to put everything back. Give it `Min` and `Max` for a slider.
+2. Add it to the list in `Runner.Awake`, next to the others of its group.
+3. Raise the version in `Cargo.toml` and `agent/QuietAgent.csproj`, then restart the game.
+
+The app lists it by itself, remembers its setting and switches it on again when it connects.
