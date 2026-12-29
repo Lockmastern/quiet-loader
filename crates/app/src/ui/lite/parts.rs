@@ -28,7 +28,8 @@ pub fn sunken(painter: &Painter, rect: Rect) {
     frames(painter, rect, [(SHADOW, LIGHT), (DARK, SOFT_LIGHT)]);
 }
 
-fn focus(painter: &Painter, response: &Response, rect: Rect) {
+/// A dotted frame while the control has the keyboard.
+pub fn focus(painter: &Painter, response: &Response, rect: Rect) {
     if response.has_focus() {
         let r = rect.round_to_pixels(painter.pixels_per_point());
         let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
