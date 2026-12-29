@@ -293,4 +293,56 @@ namespace QuietAgent.Modules
 
         public override void Undo() => Hud.Line("b", null);
     }
+
+    public sealed class EscapeArrow : AdvantageModule
+    {
+        public override string Id => "escape_arrow";
+        public override string Name => "Escape arrow";
+        public override string About => "Points the way away from the closest tagger";
+        public override string Group => "Awareness";
+        readonly Draw.Lines arrow = new Draw.Lines();
+
+        public override void EveryFrame(float value)
+        {
+            arrow.Begin();
+            var player = GTPlayer.Instance;
+            var tagger = Nearest(true, out _);
+            if (player != null && tagger != null && !MeTagged)
+            {
+                var head = player.headCollider.transform.position;
+                var away = head - tagger.transform.position;
+                away.y = 0;
+                if (away.sqrMagnitude > 0.01f)
+                {
+                    float s = player.scale;
+                    var dir = away.normalized;
+                    var right = Vector3.Cross(Vector3.up, dir);
+                    var start = head + Vector3.down * 0.3f * s + dir * 0.8f * s;
+                    var tip = start + dir * 1.2f * s;
+                    arrow.Add(Draw.Untagged, 0.03f * s, false, start, tip);
+                    arrow.Add(Draw.Untagged, 0.03f * s, false, tip, tip - dir * 0.4f * s + right * 0.3f * s);
+                    arrow.Add(Draw.Untagged, 0.03f * s, false, tip, tip - dir * 0.4f * s - right * 0.3f * s);
+                }
+            }
+            arrow.End();
+        }
+
+        public override void Undo() => arrow.Clear();
+    }
+
+    public sealed class TaggerDistance : AdvantageModule
+    {
+        public override string Id => "tagger_distance";
+        public override string Name => "Tagger distance";
+        public override string About => "How far the closest tagger is, in the corner of your view";
+        public override string Group => "Awareness";
+
+        public override void Apply(float value)
+        {
+            var tagger = Nearest(true, out float distance);
+            Hud.Line("c", tagger == null ? null : $"Tagger {distance:0.0} m");
+        }
+
+        public override void Undo() => Hud.Line("c", null);
+    }
 }

@@ -2,16 +2,17 @@
 use super::theme::*;
 use super::visuals::{self, pick};
 use super::widgets::{button_edge, caption, card, divider, pressed, row, slider, toggle};
-use super::{configs, looks, modules, sound};
+use super::{audio, configs, looks, modules, sound};
 use crate::app::{App, Status};
 use egui::{Button, Response, RichText, Ui};
 use protocol::{Category, NoticeKind};
 
 type Page = (&'static str, fn(&mut App, &mut Ui));
-const PAGES: [Page; 6] = [
+const PAGES: [Page; 7] = [
     ("Configs", configs::show),
     ("Theme", looks::show),
     ("Sounds", sounds),
+    ("Audio", audio::show),
     ("Menu", menu),
     ("Notifications", notices),
     // Last, because it needs the game.

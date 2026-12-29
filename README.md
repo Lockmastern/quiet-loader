@@ -57,11 +57,13 @@ theme under a name, as many as you like.
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps |
-| Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms, disable tag freeze |
+| Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
 | Visual | Time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
-| Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer |
+| Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance |
+| Master | Host of a private room only: make a player "it" or infect/cure them, new round, freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
+| Fun | Punch launch, rocket jump, griddy |
 | Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
-| Misc | Configs, themes, sound volumes, in-game menu, always on top, start minimized, notifications, controller vibration, music volume, break reminder, lag warning, controller battery warning |
+| Misc | Configs, themes, sound volumes, soundboard and music player (to any output device), in-game menu, always on top, start minimized, notifications, controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
 | Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After
@@ -99,8 +101,12 @@ Web swing takes the triggers from the grappling hook and the checkpoint. Pull mo
 - **Account risk:** mods can be against the game's rules. Quiet Loader does not hide from or
   interfere with the game's reporting.
 - **Speed** is visible to others, and the game checks for unusual speed. A high speed limit is a risk to your account.
-- **Movement, Advantage and everything under ESP** work while you are alone, in private rooms and in modded rooms. In normal
+- **Movement, Advantage, Fun and everything under ESP** work while you are alone, in private rooms and in modded rooms. In normal
   public rooms they pause, because the other players did not agree to play with mods.
+- **The Master tab** works only when you are the host of a *private* room (a modded public room is not enough), because it
+  changes the game for everyone. It uses the game's own host controls and puts everything back when you unload.
+- **The soundboard and music player** play on your computer, through the output device you pick on Misc > Audio. Point it at a
+  virtual audio cable set as the game's microphone to let friends hear it; otherwise only you do.
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot
   be taken back, and each reason can be sent once per player per room.

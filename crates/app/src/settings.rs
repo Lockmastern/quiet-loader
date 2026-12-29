@@ -17,6 +17,12 @@ pub struct Settings {
     pub quality: Option<i32>,
     pub time: Option<i32>,
     pub weather: Weather,
+    /// The master tab's own time and weather, kept apart from the local sky above.
+    pub master_time: Option<i32>,
+    pub master_weather: Weather,
+    /// The master tab's tag rules: players needed for infection, and seconds between tags.
+    pub master_players: i32,
+    pub master_cooldown: f32,
     pub rooms: Vec<String>,
     /// Y opens the menu in the game.
     pub game_menu: bool,
@@ -53,6 +59,11 @@ pub struct Settings {
     pub presets: Vec<Option<Config>>,
     #[serde(skip_serializing)]
     pub notice_sound: bool,
+    /// The output device for the soundboard and music player. `None` is the system default.
+    pub audio_device: Option<String>,
+    pub music_folder: Option<String>,
+    pub soundboard_volume: f32,
+    pub music_volume: f32,
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
 }
@@ -67,6 +78,10 @@ impl Default for Settings {
             quality: None,
             time: None,
             weather: Weather::Default,
+            master_time: None,
+            master_weather: Weather::Default,
+            master_players: 4,
+            master_cooldown: 5.0,
             rooms: Vec::new(),
             game_menu: true,
             panic_key: false,
@@ -89,6 +104,10 @@ impl Default for Settings {
             configs: Vec::new(),
             presets: Vec::new(),
             notice_sound: false,
+            audio_device: None,
+            music_folder: None,
+            soundboard_volume: 1.0,
+            music_volume: 0.7,
             modules: BTreeMap::new(),
         }
     }

@@ -115,7 +115,7 @@ namespace QuietAgent.Modules
 
         public override string Id => "long_arms";
         public override string Name => "Long arms";
-        public override string About => "How far your hands reach. VR only";
+        public override string About => "How far your hands reach. Put both hands on your head for normal length. VR only";
         public override string Group => "Hands";
         public override float Min => 100;
         public override float Max => 200;
@@ -134,6 +134,7 @@ namespace QuietAgent.Modules
         {
             var player = GTPlayer.Instance;
             if (player == null || player.scale <= 0) return;
+            value = AtHead(player, value);
             length ??= player.MaxArmLengthAllowed;
             player.MaxArmLengthAllowed = length.Value * value / 100;
             var head = player.headCollider.transform.position;
@@ -147,6 +148,22 @@ namespace QuietAgent.Modules
                 Offset.SetValue(hand, original[i].Value + Quaternion.Inverse(controller.rotation) * extra);
                 Hands[i].SetValue(player, hand);
             }
+        }
+
+        // Both hands on the head bring the value smoothly back to 100, so you are normal again.
+        float AtHead(GTPlayer player, float value)
+        {
+            var head = player.headCollider.transform.position;
+            float far = 0;
+            foreach (var field in Hands)
+            {
+                var controller = ((GTPlayer.HandState)field.GetValue(player)).controllerTransform;
+                if (controller == null) return value;
+                far = Mathf.Max(far, Vector3.Distance(controller.position, head) / player.scale);
+            }
+            // 0 with both hands at the head, 1 once the farther hand is a head-width away.
+            float reach = Mathf.InverseLerp(0.16f, 0.34f, far);
+            return 100 + (value - 100) * reach;
         }
 
         public override void Undo()

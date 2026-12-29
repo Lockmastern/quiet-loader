@@ -14,7 +14,23 @@ use std::time::{Duration, Instant};
 
 const JOIN: &str = "Join room";
 pub const REPORT: &str = "Report";
-const AGENT: &[u8] = include_bytes!(env!("QUIET_AGENT_DLL"));
+const EMBEDDED_AGENT: &[u8] = include_bytes!(env!("QUIET_AGENT_DLL"));
+
+/// The agent to inject. For quick testing, a loose `QuietAgent.dll` next to the exe, or the path
+/// in the `QUIET_AGENT_DLL` environment variable, is used instead of the embedded copy, so the
+/// agent can be rebuilt on its own. The normal build ships only the embedded one.
+fn agent_dll() -> (Cow<'static, [u8]>, Option<PathBuf>) {
+    let from_env = std::env::var_os("QUIET_AGENT_DLL").map(PathBuf::from);
+    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("QuietAgent.dll")));
+    for path in from_env.into_iter().chain(beside) {
+        if path.is_file() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                return (Cow::Owned(bytes), Some(path));
+            }
+        }
+    }
+    (Cow::Borrowed(EMBEDDED_AGENT), None)
+}
 const SCAN_EVERY: Duration = Duration::from_secs(2);
 /// How long to look for an agent from an earlier run before offering Load.
 const LOOK_FOR: Duration = Duration::from_secs(2);
@@ -40,6 +56,8 @@ pub enum Tab {
     Visuals,
     Room,
     Advantage,
+    Master,
+    Fun,
     Stealth,
     Misc,
     Log,
@@ -395,11 +413,15 @@ impl App {
         let (tx, rx) = channel();
         self.injecting = Some(rx);
         self.add_log(false, format!("Loading into PID {pid}"));
+        let (dll, source) = agent_dll();
+        if let Some(path) = &source {
+            self.add_log(false, format!("Using a separate agent DLL: {}", path.display()));
+        }
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             let request = injector::Request {
                 pid,
-                dll: AGENT,
+                dll: &dll,
                 image_name: "QuietAgent",
                 namespace: "QuietAgent",
                 class: "Loader",

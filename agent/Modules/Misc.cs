@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GorillaLocomotion;
 using Photon.Pun;
 using UnityEngine;
 using UnityEngine.XR;
@@ -104,5 +105,24 @@ namespace QuietAgent.Modules
         }
 
         public override void Undo() => warned.Clear();
+    }
+
+    public sealed class Coordinates : Module
+    {
+        public override string Id => "coordinates";
+        public override string Name => "Coordinates";
+        public override string About => "Where you are in the world, in the corner of your view";
+        public override Category Category => Category.Misc;
+        public override string Group => "Readouts";
+
+        public override void Apply(float value)
+        {
+            var player = GTPlayer.Instance;
+            if (player == null) return;
+            var pos = player.headCollider.transform.position;
+            Hud.Line("d", $"X {pos.x:0.0}  Y {pos.y:0.0}  Z {pos.z:0.0}");
+        }
+
+        public override void Undo() => Hud.Line("d", null);
     }
 }

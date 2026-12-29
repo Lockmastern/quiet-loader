@@ -56,7 +56,7 @@ pub fn optional_slider(
 }
 
 /// The game reuses some names, so repeats become "sunrise 1", "sunrise 2".
-fn number_repeats(names: &[String]) -> Vec<String> {
+pub fn number_repeats(names: &[String]) -> Vec<String> {
     let count = |list: &[String], name: &String| list.iter().filter(|n| *n == name).count();
     let label = |(i, name): (usize, &String)| match count(names, name) {
         1 => name.clone(),

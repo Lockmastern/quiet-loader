@@ -1,4 +1,5 @@
 //! The window. Each tab has its own file, and `glass` and `lite` hold the two looks.
+mod audio;
 mod dashboard;
 #[path = "lite/sound.rs"]
 pub mod sound;
@@ -10,6 +11,7 @@ pub mod keyboard;
 mod configs;
 mod log;
 mod looks;
+mod master;
 mod misc;
 mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
@@ -37,12 +39,14 @@ pub use layout::show;
 pub use theme::apply as style;
 pub use window::draw_for_game;
 
-const TABS: [(Tab, &str, &str); 8] = [
+const TABS: [(Tab, &str, &str); 10] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
     (Tab::Room, "Room", icons::PEOPLE),
     (Tab::Movement, "Movement", icons::WALK),
     (Tab::Visuals, "Visual", icons::SUN),
     (Tab::Advantage, "Advantage", icons::BOLT),
+    (Tab::Master, "Master", icons::SHIELD),
+    (Tab::Fun, "Fun", icons::EMOJI),
     (Tab::Stealth, "Stealth", icons::HIDDEN),
     (Tab::Misc, "Misc", icons::PUZZLE),
     (Tab::Log, "Log", icons::DOCUMENT),
@@ -121,6 +125,8 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         Tab::Movement => modules::page(app, ui, Category::Movement),
         Tab::Room => room::show(app, ui),
         Tab::Advantage => modules::page(app, ui, Category::Advantage),
+        Tab::Master => master::show(app, ui),
+        Tab::Fun => modules::page(app, ui, Category::Fun),
     }
 }
 

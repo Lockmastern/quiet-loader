@@ -1,4 +1,5 @@
 pub mod app;
+pub mod audio;
 #[cfg(all(feature = "glass", feature = "lite"))]
 compile_error!("build glass with --no-default-features");
 

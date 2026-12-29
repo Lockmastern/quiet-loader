@@ -18,8 +18,9 @@ A Rust window (egui) finds running Mono processes, injects a small C# agent into
 | `crates/injector` | Process detection, Mono exports, x64 stub, injection |
 | `crates/protocol` | Messages. Keep in step with `agent/Runner.cs` |
 | `crates/app/src/app.rs` | App state: scanning, injecting, connection, settings |
-| `crates/app/src/ui/` | One file per tab: dashboard, visuals, room, log (also loads and unloads). `modules.rs` draws Movement, Advantage, Stealth, Misc and the modules inside the other tabs |
-| `agent/` | C# agent, one feature per file. Built and embedded by `crates/app/build.rs` |
+| `crates/app/src/ui/` | One file per tab: dashboard, visuals, room, log (also loads and unloads), `master.rs`, `audio.rs`. `modules.rs` draws Movement, Advantage, Fun, Stealth, Misc and the modules inside the other tabs |
+| `crates/app/src/audio.rs` | Soundboard and music engine: waveOut playback to a chosen device, Media Foundation decodes any format. App-side only, no agent protocol |
+| `agent/` | C# agent, one feature per file. Built and embedded by `crates/app/build.rs`. `Features/Master.cs` is the host-only Master tab |
 
 ## What I decided
 
@@ -67,6 +68,12 @@ The game overwrites `GTPlayer.jumpMultiplier` and `maxJumpSpeed` every frame, so
 
 The game caps a push-off at `maxJumpSpeed` in `GTPlayer.LateUpdate`. `SpeedLimit` (`Modules/Launch.cs`) gives the rest back in the frame after, when `didAJump` is set. A module that takes a button from another names it in `Replaces`, and the user gets a notification.
 
+## Master
+
+`agent/Features/Master.cs` drives the Master tab. It is **host-only**: `Master.Blocked()` returns a reason unless you are in a private room (`SessionIsPrivate`) and `IsMasterClient` (a modded public room is not enough, unlike `RestrictedAllowed`). It uses the game's own `GorillaTagManager` (`ChangeCurrentIt`, `AddInfectedPlayer`, `ResetGame`), `RoomSystem.SendStatusEffectToPlayer` (reached by reflection; `RoomSystem` is global-namespace internal and `StatusEffects` is an inaccessible nested enum), and `BetterDayNightManager` for sky.
+
+Freeze uses the game's `FrozenTime` status effect, which self-clears after `freezeDuration`, so it cannot trap anyone; a 30 s cooldown stops spamming. Time and weather are networked to others only when the master is a game **subscriber** (`SubscriptionManager.IsPlayerSubscribed`); for a non-subscriber the game holds the change "pending" and only the master sees it. We do not spoof subscription: `Master.cs` sends networked when `IsLocalSubscribed()`, else sets it locally. Kick/crash/lag/trap/take-master were asked for and refused: they attack other players.
+
 ## Notifications
 
 `App::toast` sends a card to `agent/Features/Notifications.cs`. Agent messages also go through the app, so streamer mode can hide names. The app sends them without a label: an unlabeled command that fails must never notify, or it would do so for ever. Agent log levels: "notice" and "warning" also show in the game, "outside" only in the window.
@@ -95,4 +102,4 @@ The game caps a push-off at `maxJumpSpeed` in `GTPlayer.LateUpdate`. `SpeedLimit
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump, griddy); the soundboard and music player out of a chosen device into the game through a virtual audio cable.

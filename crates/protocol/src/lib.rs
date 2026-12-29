@@ -79,6 +79,15 @@ pub enum Command {
     /// The shared memory that holds the menu's picture. See `crates/app/src/lite/panel.rs`.
     MenuPicture { name: String },
     CloseMenu,
+    /// Master of a private room only, here and below. `kind` is "it", "infect" or "cure".
+    MasterTag { actor: i32, kind: String },
+    MasterRound,
+    MasterFreeze,
+    /// How many players it takes for infection, and the seconds between tags.
+    MasterRules { players: i32, cooldown: f32 },
+    /// `None` gives the game its own time back.
+    MasterTime { value: Option<i32> },
+    MasterWeather { value: Weather },
     /// A card in the user's view. `corner`: top right, top left, bottom right, bottom left.
     Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, volume: f32 },
     Unload,
@@ -137,6 +146,7 @@ pub enum Category {
     Advantage,
     Stealth,
     Misc,
+    Fun,
     /// Also stands for categories this version does not know.
     #[default]
     #[serde(other)]
@@ -190,6 +200,27 @@ pub struct State {
     pub sky_blocked: Option<String>,
     pub features: Vec<Feature>,
     pub modules: Vec<Module>,
+    pub master: Master,
+}
+
+/// What the user can do as master of the room.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Master {
+    /// Why nothing can be done, or `None` if it can.
+    pub blocked: Option<String>,
+    /// A tag game mode is running.
+    pub tag_game: bool,
+    /// A small game with a single "it", rather than infection with many.
+    pub small: bool,
+    /// The one who is "it" in a small game.
+    pub it: Option<i32>,
+    pub infected: Vec<i32>,
+    pub players_needed: i32,
+    pub cooldown: f32,
+    /// The game shows a master's time and weather to others only if this is true.
+    pub subscribed: bool,
+    pub freeze_ready: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -240,6 +271,35 @@ mod tests {
         assert_eq!(line, r#"{"id":10,"cmd":"set_module","module":"vibration","value":null}"#);
         let player: Player = serde_json::from_str(r#"{"actor":3,"reported":["toxicity"]}"#).unwrap();
         assert_eq!(player.reported, [ReportReason::Toxicity]);
+    }
+
+    #[test]
+    fn master_commands_and_state() {
+        let command = Command::MasterTag { actor: 5, kind: "infect".into() };
+        let line = serde_json::to_string(&Envelope { id: 1, command }).unwrap();
+        assert_eq!(line, r#"{"id":1,"cmd":"master_tag","actor":5,"kind":"infect"}"#);
+        let command = Command::MasterWeather { value: Weather::Rain };
+        let line = serde_json::to_string(&Envelope { id: 2, command }).unwrap();
+        assert_eq!(line, r#"{"id":2,"cmd":"master_weather","value":"rain"}"#);
+        let command = Command::MasterTime { value: None };
+        let line = serde_json::to_string(&Envelope { id: 3, command }).unwrap();
+        assert_eq!(line, r#"{"id":3,"cmd":"master_time","value":null}"#);
+        // The agent reports the master state; an older agent that omits it still parses.
+        let m: Message = serde_json::from_str(
+            r#"{"type":"state","master":{"blocked":null,"tag_game":true,"small":false,"infected":[4,7],"players_needed":4,"subscribed":false}}"#,
+        )
+        .unwrap();
+        let Message::State(s) = m else { panic!() };
+        assert!(s.master.blocked.is_none() && s.master.tag_game && !s.master.small);
+        assert_eq!(s.master.infected, [4, 7]);
+        let bare: Message = serde_json::from_str(r#"{"type":"state"}"#).unwrap();
+        assert!(matches!(bare, Message::State(s) if !s.master.tag_game && s.master.infected.is_empty()));
+    }
+
+    #[test]
+    fn fun_category_is_known() {
+        assert_eq!(serde_json::from_str::<Category>(r#""fun""#).unwrap(), Category::Fun);
+        assert_eq!(serde_json::from_str::<Category>(r#""master""#).unwrap(), Category::General);
     }
 
     #[test]

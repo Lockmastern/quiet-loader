@@ -37,14 +37,16 @@ namespace QuietAgent
                 new Crosshair(), new Readout(), new HandTrails(), new LandingMarker(), new SpeedLines(),
                 new TagReach(), new ShowTagReach(), new ReachLight(), new TagCounter(),
                 new TaggerAlarm(), new TaggerArrows(), new NearestLine(), new PlayersLeft(), new SurvivalTimer(),
+                new EscapeArrow(), new TaggerDistance(),
                 new BackgroundSaver(visuals), new GameVolume(), new BackgroundMute(),
-                new Vibration(), new MusicVolume(), new BreakReminder(), new LagWarning(), new BatteryWarning(),
+                new Vibration(), new MusicVolume(), new BreakReminder(), new LagWarning(), new BatteryWarning(), new Coordinates(),
                 new MuteEveryone(comfort), new JoinNotices(), new TagNotices(), new HostNotices(),
-                new VoiceLimiter(comfort), new NearbyVoices(comfort), new FocusVoice(comfort), new WhoTalks(), new HandTaps());
+                new VoiceLimiter(comfort), new NearbyVoices(comfort), new FocusVoice(comfort), new WhoTalks(), new HandTaps(),
+                new Punch(), new RocketJump(), new Griddy());
             void SendNow(JObject message) { if (pipes.Connected) Send(message); }
             menu = new Menu(SendNow);
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), modules, new Notifications(), menu };
+                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), new Master(), modules, new Notifications(), menu };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }

@@ -21,6 +21,8 @@ pub mod icons {
     pub const MUTED: &str = "\u{E74F}";
     pub const DOCUMENT: &str = "\u{E8A5}";
     pub const GAME: &str = "\u{E7FC}";
+    pub const SHIELD: &str = "\u{EA18}";
+    pub const EMOJI: &str = "\u{E76E}";
     pub const CHECK: &str = "\u{E73E}";
     pub const WARNING: &str = "\u{E7BA}";
 }
