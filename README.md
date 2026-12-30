@@ -68,6 +68,7 @@ theme under a name, as many as you like.
 | Fun | Punch launch, rocket jump, griddy, ghost monke |
 | Stealth | Clean Traces and Self Destruct, see below |
 | Misc | Soundboard and music player (to any output device), controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
+| Keybinds | Change the button of anything a module does, for keyboard and mouse and for controllers, and give any module a button that switches it on and off |
 | Settings | Load automatically, remember settings, panic key, streamer mode, configs, themes, sounds, in-game menu, always on top, start minimized, notifications |
 | Log | Load and unload, game version, Mono processes, and what happened so far |
 | Computer | On its own at the right: the screen of the computer in the game, and a keyboard that presses its keys |
@@ -100,7 +101,10 @@ codes in the window, the in-game menu and notifications. Both only change what i
 | Platforms | Hold either grip | |
 | Checkpoint | Hold left trigger to save, tap to return | R saves, T returns |
 
-Web swing takes the triggers from the grappling hook and the checkpoint. Pull mod takes the right grip from platforms.
+These are the buttons at first. **Keybinds** changes each of them, and gives any module a button that switches it on and
+off, back to the value it had last. The tab says so when two things that are on share a button. Y, F8 and Esc cannot be chosen.
+
+While web swing and the grappling hook or the checkpoint share a button, web swing gets it. So does pull mod with platforms.
 
 ## Limits
 

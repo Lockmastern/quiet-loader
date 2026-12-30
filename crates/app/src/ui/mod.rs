@@ -3,6 +3,7 @@ mod audio;
 mod computer;
 mod dashboard;
 mod info;
+mod keybinds;
 #[path = "lite/sound.rs"]
 pub mod sound;
 #[cfg_attr(feature = "lite", path = "lite/layout.rs")]
@@ -43,7 +44,7 @@ pub use layout::show;
 pub use theme::apply as style;
 pub use window::draw_for_game;
 
-const TABS: [(Tab, &str, &str); 14] = [
+const TABS: [(Tab, &str, &str); 15] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
     (Tab::Mods, "Mods", icons::APPS),
     (Tab::Room, "Room", icons::PEOPLE),
@@ -55,6 +56,7 @@ const TABS: [(Tab, &str, &str); 14] = [
     (Tab::Fun, "Fun", icons::EMOJI),
     (Tab::Stealth, "Stealth", icons::HIDDEN),
     (Tab::Misc, "Misc", icons::PUZZLE),
+    (Tab::Keybinds, "Keybinds", icons::KEYBOARD),
     (Tab::Settings, "Settings", icons::GEAR),
     (Tab::Log, "Log", icons::DOCUMENT),
     // Drawn against the right edge by the tab bar, on its own.
@@ -131,6 +133,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
         }
         Tab::Dashboard => dashboard::show(app, ui),
         Tab::Mods => mods::show(app, ui),
+        Tab::Keybinds => keybinds::show(app, ui),
         Tab::Misc => misc::show(app, ui),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),

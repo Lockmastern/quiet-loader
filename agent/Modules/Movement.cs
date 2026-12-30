@@ -244,7 +244,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "fly";
         public override string Name => "Fly";
-        public override string About => "VR: hold A to fly where you look. Monitor: WASD, Space, Ctrl, arrows to turn";
+        public override string About => Controls.VR ? $"Fly where you look. {Controls.How("Hold", Button.Fly)}" : "WASD, Space, Ctrl, arrows to turn";
         public override string Group => "Flying";
         public override float Min => 2;
         public override float Max => 40;
@@ -326,7 +326,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "platforms";
         public override string Name => "Platforms";
-        public override string About => "Hold grip to make a solid block under that hand";
+        public override string About => $"A solid block under that hand. {Controls.How("Hold", Button.LeftPlatform, Button.RightPlatform)}";
         public override string Group => "Climbing";
         GameObject left, right;
 
@@ -334,9 +334,11 @@ namespace QuietAgent.Modules
         {
             var player = GTPlayer.Instance;
             if (player == null) return;
-            Hold(ref left, Controls.Held(Button.LeftPlatform), player.LeftHand.controllerTransform, player.scale);
-            Hold(ref right, !PullMod.On && Controls.Held(Button.RightPlatform), player.RightHand.controllerTransform, player.scale);
+            Hold(ref left, Free(Button.LeftPlatform), player.LeftHand.controllerTransform, player.scale);
+            Hold(ref right, Free(Button.RightPlatform), player.RightHand.controllerTransform, player.scale);
         }
+
+        static bool Free(Button button) => !(PullMod.On && Controls.Same(Button.Pull, button)) && Controls.Held(button);
 
         static void Hold(ref GameObject block, bool held, Transform hand, float scale)
         {

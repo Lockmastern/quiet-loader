@@ -38,15 +38,16 @@ namespace QuietAgent.Modules
     {
         public override string Id => "pull_mod";
         public override string Name => "Pull mod";
-        public override string About => "VR: hold right grip as you push off to fly further";
+        public override string About => $"Flies further when you push off. {Controls.How("Hold", Button.Pull)}";
         public override string Group => "Speed and gravity";
         public override float Min => 1;
         public override float Max => 40;
         public override float Default => 6;
         public override string Suffix => " m/s";
-        /// <summary>Platforms leaves the right grip alone.</summary>
+        /// <summary>Platforms leaves its button alone.</summary>
         public static bool On { get; private set; }
-        public override string[] Replaces => new[] { "platforms" };
+        public override string[] Replaces => Controls.Same(Button.Pull, Button.RightPlatform) || Controls.Same(Button.Pull, Button.LeftPlatform)
+            ? new[] { "platforms" } : new string[0];
         bool touched;
 
         public override void EveryFrame(float value)

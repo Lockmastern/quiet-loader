@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -12,7 +16,7 @@ namespace QuietAgent.Modules
     public enum Button { Fly, Jetpack, Dash, WallWalk, Grapple, Save, Return, LeftPlatform, RightPlatform, Pull, SwingLeft, SwingRight, Glide, Brake, Rewind }
 
     /// <summary>
-    /// The controller buttons in VR, keys and the mouse on a monitor. Modules get nothing while
+    /// The controller buttons in VR, keys and the mouse on a monitor, as set on the Keybinds tab. Modules get nothing while
     /// the menu is open, so a click in it does not also start something else.
     /// </summary>
     static class Controls
@@ -24,42 +28,113 @@ namespace QuietAgent.Modules
         public static bool Key(Key key) => Application.isFocused && Keyboard.current != null && Keyboard.current[key].isPressed;
         static bool Mouse(ButtonControl button) => Application.isFocused && button != null && button.isPressed;
 
-        public static bool Held(Button button)
+        /// <summary>While the user picks a button on the Keybinds tab, it should not also do something.</summary>
+        public static bool Listening { get; set; }
+
+        /// <summary>What a button is called and what presses it. An empty name is no button.</summary>
+        public sealed class Bind
         {
-            if (MenuOpen) return false;
-            var hands = Hands;
-            if (button == Button.LeftPlatform) return hands != null && hands.leftGrab;
-            if (button == Button.RightPlatform || button == Button.Pull) return hands != null && hands.rightGrab;
-            if (!VR)
-                switch (button)
-                {
-                    case Button.Jetpack: return Key(UnityEngine.InputSystem.Key.Space);
-                    case Button.Dash: return Key(UnityEngine.InputSystem.Key.F);
-                    case Button.WallWalk: return Key(UnityEngine.InputSystem.Key.G);
-                    case Button.Grapple: return Mouse(UnityEngine.InputSystem.Mouse.current?.rightButton);
-                    case Button.Save: return Key(UnityEngine.InputSystem.Key.R);
-                    case Button.Return: return Key(UnityEngine.InputSystem.Key.T);
-                    case Button.SwingRight: return Mouse(UnityEngine.InputSystem.Mouse.current?.rightButton);
-                    case Button.Glide: return Key(UnityEngine.InputSystem.Key.LeftShift);
-                    case Button.Brake: return Key(UnityEngine.InputSystem.Key.B);
-                    case Button.Rewind: return Key(UnityEngine.InputSystem.Key.V);
-                    default: return false;
-                }
-            if (button == Button.Brake) return StickPressed(XRNode.LeftHand);
-            if (button == Button.Rewind) return StickPressed(XRNode.RightHand);
-            if (hands == null) return false;
-            switch (button)
+            public string Name { get; }
+            readonly Func<bool> read;
+            Bind(string name, Func<bool> read) { Name = name; this.read = read; }
+            public bool Pressed => read != null && read();
+            public static readonly Bind None = new Bind("", null);
+
+            /// <summary>An unknown name counts as no button, for example one from a newer version.</summary>
+            public static Bind Find(bool vr, string name)
             {
-                case Button.Fly: return hands.rightControllerPrimaryButton;
-                case Button.Jetpack: return hands.leftControllerPrimaryButton;
-                case Button.Dash: return hands.rightControllerSecondaryButton;
-                case Button.WallWalk: return hands.leftGrab;
-                case Button.Glide: return false; // Glide looks at the arms.
-                case Button.SwingRight:
-                case Button.Grapple: return hands.rightControllerIndexFloat > 0.5f;
-                default: return hands.leftControllerIndexFloat > 0.5f; // Checkpoint tells a hold from a tap.
+                if (string.IsNullOrEmpty(name)) return None;
+                if (vr) return Controllers.TryGetValue(name, out var button) ? new Bind(name, () => Hands != null && button()) : None;
+                if (Mice.TryGetValue(name, out var mouse)) return new Bind(name, () => Mouse(mouse()));
+                return Enum.TryParse(name, out Key key) && Keys.Contains(key) && key.ToString() == name ? new Bind(name, () => Key(key)) : None;
             }
+
+            /// <summary>As people say it: "LeftShift" is "Left Shift" and "Digit1" is "1".</summary>
+            public string Text => Name.StartsWith("Digit", StringComparison.Ordinal) ? Name.Substring(5)
+                : Name.Contains(' ') ? Name : Regex.Replace(Name, "(?<=[a-z])(?=[A-Z0-9])", " ");
         }
+
+        static readonly Dictionary<string, Func<bool>> Controllers = new Dictionary<string, Func<bool>>
+        {
+            ["A"] = () => Hands.rightControllerPrimaryButton,
+            ["B"] = () => Hands.rightControllerSecondaryButton,
+            ["X"] = () => Hands.leftControllerPrimaryButton,
+            ["Left trigger"] = () => Hands.leftControllerIndexFloat > 0.5f,
+            ["Right trigger"] = () => Hands.rightControllerIndexFloat > 0.5f,
+            ["Left grip"] = () => Hands.leftGrab,
+            ["Right grip"] = () => Hands.rightGrab,
+            ["Left stick"] = () => StickPressed(XRNode.LeftHand),
+            ["Right stick"] = () => StickPressed(XRNode.RightHand),
+        };
+        static readonly Dictionary<string, Func<ButtonControl>> Mice = new Dictionary<string, Func<ButtonControl>>
+        {
+            ["Right mouse"] = () => UnityEngine.InputSystem.Mouse.current?.rightButton,
+            ["Middle mouse"] = () => UnityEngine.InputSystem.Mouse.current?.middleButton,
+            ["Mouse back"] = () => UnityEngine.InputSystem.Mouse.current?.backButton,
+            ["Mouse forward"] = () => UnityEngine.InputSystem.Mouse.current?.forwardButton,
+        };
+        /// <summary>Y opens the menu, F8 is the panic key and Escape cancels.</summary>
+        static readonly HashSet<Key> Keys = new HashSet<Key>(((Key[])Enum.GetValues(typeof(Key))).Where(k =>
+            k > UnityEngine.InputSystem.Key.None && k <= UnityEngine.InputSystem.Key.OEM5
+            && k != UnityEngine.InputSystem.Key.Y && k != UnityEngine.InputSystem.Key.F8 && k != UnityEngine.InputSystem.Key.Escape));
+
+        /// <summary>Every button that is down now, of those that can be chosen.</summary>
+        public static string FirstPressed(bool vr)
+        {
+            if (vr) return Hands == null ? null : Controllers.FirstOrDefault(c => c.Value()).Key;
+            return Mice.FirstOrDefault(m => Mouse(m.Value())).Key ?? (Keyboard.current == null || !Application.isFocused ? null
+                : Keys.Where(k => Keyboard.current[k].isPressed).Select(k => k.ToString()).FirstOrDefault());
+        }
+
+        /// <summary>Something a module does while a button is down, and the button for it at first.</summary>
+        public sealed class Use
+        {
+            public readonly Button Button;
+            public readonly string Module, Text, Key, Hand;
+            public Bind OnKeyboard, OnController;
+            public Use(Button button, string module, string text, string key, string hand)
+            {
+                (Button, Module, Text, Key, Hand) = (button, module, text, key, hand);
+                Reset();
+            }
+            public void Reset() => (OnKeyboard, OnController) = (Bind.Find(false, Key), Bind.Find(true, Hand));
+        }
+
+        // In the order of the enum. A null is a button that this side has no use for.
+        public static readonly Use[] Uses =
+        {
+            new Use(Button.Fly, "fly", "Fly", null, "A"),
+            new Use(Button.Jetpack, "jetpack", "Jetpack", "Space", "X"),
+            new Use(Button.Dash, "dash", "Dash", "F", "B"),
+            new Use(Button.WallWalk, "wall_walk", "Wall walk", "G", "Left grip"),
+            new Use(Button.Grapple, "grapple", "Grappling hook", "Right mouse", "Right trigger"),
+            new Use(Button.Save, "checkpoint", "Checkpoint: save", "R", "Left trigger"),
+            new Use(Button.Return, "checkpoint", "Checkpoint: return", "T", null),
+            new Use(Button.LeftPlatform, "platforms", "Left platform", "", "Left grip"),
+            new Use(Button.RightPlatform, "platforms", "Right platform", "", "Right grip"),
+            new Use(Button.Pull, "pull_mod", "Pull mod", "", "Right grip"),
+            new Use(Button.SwingLeft, "web_swing", "Web swing: left", "", "Left trigger"),
+            new Use(Button.SwingRight, "web_swing", "Web swing: right", "Right mouse", "Right trigger"),
+            new Use(Button.Glide, "glide", "Glide", "LeftShift", ""),
+            new Use(Button.Brake, "air_brake", "Air brake", "B", "Left stick"),
+            new Use(Button.Rewind, "rewind", "Rewind", "V", "Right stick"),
+        };
+
+        static Bind Now(Button button) => VR ? Uses[(int)button].OnController : Uses[(int)button].OnKeyboard;
+
+        public static bool Held(Button button) => !MenuOpen && !Listening && Now(button).Pressed;
+
+        /// <summary>Whether one press does both.</summary>
+        public static bool Same(Button a, Button b) => Now(a).Name != "" && Now(a).Name == Now(b).Name;
+
+        /// <summary>For a module's description: "Hold Left grip or Right grip".</summary>
+        public static string How(string verb, params Button[] buttons)
+        {
+            var names = buttons.Where(b => Now(b).Name != "").Select(Name).ToArray();
+            return names.Length == 0 ? "Choose a button on the Keybinds tab" : $"{verb} {string.Join(" or ", names)}";
+        }
+
+        public static string Name(Button button) => Now(button).Name == "" ? "not set" : Now(button).Text;
 
         static bool StickPressed(XRNode hand)
         {

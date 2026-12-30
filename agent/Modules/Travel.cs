@@ -7,7 +7,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "jetpack";
         public override string Name => "Jetpack";
-        public override string About => "VR: hold X. Monitor: hold Space";
+        public override string About => Controls.How("Hold", Button.Jetpack);
         public override string Group => "Getting around";
         public override float Min => 2;
         public override float Max => 30;
@@ -29,7 +29,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "dash";
         public override string Name => "Dash";
-        public override string About => "A burst where you look. VR: press B. Monitor: press F";
+        public override string About => $"A burst where you look. {Controls.How("Press", Button.Dash)}";
         public override string Group => "Getting around";
         public override float Min => 5;
         public override float Max => 40;
@@ -55,7 +55,7 @@ namespace QuietAgent.Modules
 
         public override string Id => "wall_walk";
         public override string Name => "Wall walk";
-        public override string About => "Pulls you onto the nearest wall. VR: hold left grip. Monitor: hold G";
+        public override string About => $"Pulls you onto the nearest wall. {Controls.How("Hold", Button.WallWalk)}";
         public override string Group => "Climbing";
         public override float Min => 5;
         public override float Max => 30;
@@ -85,7 +85,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "grapple";
         public override string Name => "Grappling hook";
-        public override string About => "Pulls you where you point. VR: hold right trigger. Monitor: hold right click";
+        public override string About => $"Pulls you where you point. {Controls.How("Hold", Button.Grapple)}";
         public override string Group => "Getting around";
         public override float Min => 5;
         public override float Max => 40;
@@ -99,7 +99,7 @@ namespace QuietAgent.Modules
         {
             var player = GTPlayer.Instance;
             if (player == null) return;
-            bool now = !WebSwing.On && Controls.Held(Button.Grapple);
+            bool now = !WebSwing.Has(Button.Grapple) && Controls.Held(Button.Grapple);
             var view = Draw.View();
             var aim = Controls.VR || view == null ? Finger.Aim(player) : new Ray(view.transform.position, view.transform.forward);
             if (now && !held && Physics.Raycast(aim, out var hit, 100, player.locomotionEnabledLayers, QueryTriggerInteraction.Ignore))
@@ -138,7 +138,8 @@ namespace QuietAgent.Modules
 
         public override string Id => "checkpoint";
         public override string Name => "Checkpoint";
-        public override string About => "VR: hold left trigger to save a spot, tap it to return. Monitor: R saves, T returns";
+        public override string About => Controls.VR ? $"{Controls.How("Hold", Button.Save)} to save a spot, tap to return"
+            : $"Save a spot: {Controls.Name(Button.Save)}. Return: {Controls.Name(Button.Return)}";
         public override string Group => "Getting around";
         readonly Draw.Lines mark = new Draw.Lines();
         (Vector3 Position, Quaternion Rotation, Vector3 Feet)? saved;
@@ -151,7 +152,7 @@ namespace QuietAgent.Modules
             if (player == null) return;
             if (Controls.VR)
             {
-                if (!WebSwing.On && Controls.Held(Button.Save))
+                if (!WebSwing.Has(Button.Save) && Controls.Held(Button.Save))
                 {
                     since ??= Time.unscaledTime;
                     if (!done && Time.unscaledTime - since > HoldTime) { done = true; Save(player); }
@@ -159,7 +160,7 @@ namespace QuietAgent.Modules
                 else
                 {
                     // Opening the menu also lets go of the button.
-                    if (since.HasValue && !done && !Controls.MenuOpen) Return(player);
+                    if (since.HasValue && !done && !Controls.MenuOpen && !Controls.Listening) Return(player);
                     since = null;
                     done = false;
                 }

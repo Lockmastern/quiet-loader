@@ -1,6 +1,6 @@
 //! Settings kept in %APPDATA%\QuietLoader\settings.json.
 use crate::themes::Theme;
-use protocol::Weather;
+use protocol::{ToggleBind, Weather};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -69,6 +69,13 @@ pub struct Settings {
     pub music_volume: f32,
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
+    /// The value each module had when it was last switched off, for the next time.
+    pub last_values: BTreeMap<String, f32>,
+    /// Buttons other than the usual ones, by the id of what they do: keyboard and mouse, then controllers.
+    pub keys: BTreeMap<String, String>,
+    pub hands: BTreeMap<String, String>,
+    /// Buttons that switch a module on and off.
+    pub toggles: BTreeMap<String, ToggleBind>,
     /// Modules with a star.
     pub favorites: BTreeSet<String>,
 }
@@ -115,6 +122,10 @@ impl Default for Settings {
             soundboard_volume: 1.0,
             music_volume: 0.7,
             modules: BTreeMap::new(),
+            last_values: BTreeMap::new(),
+            keys: BTreeMap::new(),
+            hands: BTreeMap::new(),
+            toggles: BTreeMap::new(),
             favorites: BTreeSet::new(),
         }
     }

@@ -1,6 +1,7 @@
 //! Messages exchanged with the in-game agent: one JSON object per line.
 //! Keep in step with `agent/Runner.cs`.
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
@@ -102,6 +103,11 @@ pub enum Command {
     ComputerKey { key: String },
     /// Change the player's gorilla colour. Each channel is 0..1; the game saves and networks it.
     SetColor { r: f32, g: f32, b: f32 },
+    /// The buttons that are not the usual ones, by the id of what they do. `hands` is for controllers.
+    /// An empty name is no button. `toggles` has the buttons that switch a module, by its id.
+    SetBinds { keys: BTreeMap<String, String>, hands: BTreeMap<String, String>, toggles: BTreeMap<String, ToggleBind> },
+    /// Answered with `Bound` once the user presses something in the game.
+    BindListen { on: bool, vr: bool },
     /// A card in the user's view. `corner`: top right, top left, bottom right, bottom left.
     Notify { kind: NoticeKind, text: String, corner: u8, seconds: f32, volume: f32 },
     Unload,
@@ -169,6 +175,27 @@ pub enum Category {
     General,
 }
 
+/// The buttons that switch a module on and off. An empty name is no button.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ToggleBind {
+    pub key: String,
+    pub hand: String,
+}
+
+/// Something a module does while a button is down.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bind {
+    pub id: String,
+    pub module: String,
+    pub name: String,
+    /// The key or mouse button now. Empty is none, `None` means that it needs no button there.
+    pub key: Option<String>,
+    /// The same on a controller.
+    pub hand: Option<String>,
+}
+
 /// A module as the agent describes it. One with a range has a slider, or a list if it has choices.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -218,6 +245,7 @@ pub struct State {
     pub modules: Vec<Module>,
     pub master: Master,
     pub computer: Computer,
+    pub binds: Vec<Bind>,
 }
 
 /// A mirror of the in-game computer, for the virtual computer tab.
@@ -270,6 +298,10 @@ pub enum Message {
     Log { level: String, message: String },
     /// Mod-check results for one player, in reply to `Check`/`CheckAll`.
     Checked { actor: i32, findings: Vec<Finding> },
+    /// The button the user chose. `None` if they pressed Escape or nothing at all.
+    Bound { input: Option<String> },
+    /// The user pressed the button that switches this module.
+    Toggle { module: String },
     Bye,
 }
 
@@ -337,6 +369,24 @@ mod tests {
         assert_eq!(s.master.infected, [4, 7]);
         let bare: Message = serde_json::from_str(r#"{"type":"state"}"#).unwrap();
         assert!(matches!(bare, Message::State(s) if !s.master.tag_game && s.master.infected.is_empty()));
+    }
+
+    #[test]
+    fn binds_wire() {
+        let one = |a: &str, b: &str| BTreeMap::from([(a.to_owned(), b.to_owned())]);
+        let toggles = BTreeMap::from([("fly".to_owned(), ToggleBind { key: "H".into(), hand: String::new() })]);
+        let command = Command::SetBinds { keys: one("Dash", "Q"), hands: one("Fly", ""), toggles };
+        assert_eq!(
+            serde_json::to_string(&Envelope { id: 1, command }).unwrap(),
+            r#"{"id":1,"cmd":"set_binds","keys":{"Dash":"Q"},"hands":{"Fly":""},"toggles":{"fly":{"key":"H","hand":""}}}"#
+        );
+        let line = serde_json::to_string(&Envelope { id: 2, command: Command::BindListen { on: true, vr: false } }).unwrap();
+        assert_eq!(line, r#"{"id":2,"cmd":"bind_listen","on":true,"vr":false}"#);
+        let bound: Message = serde_json::from_str(r#"{"type":"bound","input":null}"#).unwrap();
+        assert!(matches!(bound, Message::Bound { input: None }));
+        let state = r#"{"type":"state","binds":[{"id":"Fly","module":"fly","name":"Fly","key":null,"hand":"A"}]}"#;
+        let Message::State(state) = serde_json::from_str(state).unwrap() else { panic!() };
+        assert_eq!((state.binds[0].key.as_deref(), state.binds[0].hand.as_deref()), (None, Some("A")));
     }
 
     #[test]

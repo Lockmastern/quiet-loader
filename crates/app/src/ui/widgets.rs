@@ -28,6 +28,7 @@ pub mod icons {
     pub const SEARCH: &str = "\u{E721}";
     pub const MONITOR: &str = "\u{E7F4}";
     pub const APPS: &str = "\u{E71D}";
+    pub const KEYBOARD: &str = "\u{E765}";
     pub const GEAR: &str = "\u{E713}";
     pub const STAR: &str = "\u{E734}";
     pub const STAR_ON: &str = "\u{E735}";

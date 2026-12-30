@@ -17,11 +17,14 @@ namespace QuietAgent.Modules
     {
         public override string Id => "web_swing";
         public override string Name => "Web swing";
-        public override string About => "Swing on a rope. VR: hold a trigger, either hand. Monitor: hold right click";
+        public override string About => $"Swing on a rope. {Controls.How("Hold", Button.SwingLeft, Button.SwingRight)}";
         public override float Max => 20;
         public override float Default => 4;
         public override string Suffix => " m/s";
-        public override string[] Replaces => Controls.VR ? new[] { "grapple", "checkpoint" } : new[] { "grapple" };
+        public override string[] Replaces => new[] { Takes(Button.Grapple) ? "grapple" : null, Takes(Button.Save) ? "checkpoint" : null };
+        /// <summary>Whether this module is on and uses the same button.</summary>
+        public static bool Has(Button button) => On && Takes(button);
+        static bool Takes(Button button) => Controls.Same(button, Button.SwingLeft) || Controls.Same(button, Button.SwingRight);
         /// <summary>The grappling hook and the checkpoint leave the triggers alone.</summary>
         public static bool On { get; private set; }
 
@@ -95,7 +98,7 @@ namespace QuietAgent.Modules
 
         public override string Id => "glide";
         public override string Name => "Glide";
-        public override string About => "Sail forward while you fall. VR: spread your arms. Monitor: hold Shift";
+        public override string About => Controls.VR ? "Sail forward while you fall. Spread your arms" : $"Sail forward while you fall. {Controls.How("Hold", Button.Glide)}";
         public override float Min => 4;
         public override float Max => 30;
         public override float Default => 12;
@@ -156,7 +159,7 @@ namespace QuietAgent.Modules
     {
         public override string Id => "air_brake";
         public override string Name => "Air brake";
-        public override string About => "Stops you in the air. VR: press the left stick. Monitor: hold B";
+        public override string About => $"Stops you in the air. {Controls.How("Hold", Button.Brake)}";
 
         public override void EveryPhysicsStep(float value)
         {
@@ -175,7 +178,7 @@ namespace QuietAgent.Modules
 
         public override string Id => "rewind";
         public override string Name => "Rewind";
-        public override string About => "Back along your last 10 seconds. VR: press the right stick. Monitor: hold V";
+        public override string About => $"Back along your last 10 seconds. {Controls.How("Hold", Button.Rewind)}";
         public override string Group => "Getting around";
         readonly List<Vector3> path = new List<Vector3>();
         float next;

@@ -41,6 +41,8 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
 /// Loading into a game that has only just started could crash it.
 const GAME_START: Duration = Duration::from_secs(15);
+/// A little longer than the agent waits.
+const LISTEN_FOR: Duration = Duration::from_secs(16);
 const MENU_EVERY: Duration = Duration::from_millis(150);
 const AUTO_TRIES: u32 = 3;
 const AUTO_RETRY: Duration = Duration::from_secs(10);
@@ -63,6 +65,7 @@ pub enum Tab {
     Fun,
     Stealth,
     Misc,
+    Keybinds,
     Settings,
     Log,
     Computer,
@@ -76,6 +79,15 @@ pub enum Status {
     Injecting,
     WaitingForAgent,
     Connected,
+}
+
+/// What a button is chosen for, by its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Binding {
+    /// Something a module does while the button is down.
+    Use(String),
+    /// Switching a module on and off.
+    Toggle(String),
 }
 
 /// What the Stealth tab can delete.
@@ -141,6 +153,9 @@ pub struct App {
     pub misc: usize,
     pub mods_page: usize,
     pub settings_page: usize,
+    /// The button being chosen on the Keybinds tab, whether it is on a controller, and since when.
+    pub listening: Option<(Binding, bool, Instant)>,
+    binds_sent: Option<Command>,
     /// Typed on the Mods tab.
     pub search: String,
     /// Typed for the next config.
@@ -212,6 +227,8 @@ impl App {
             misc: 0,
             mods_page: 0,
             settings_page: 0,
+            listening: None,
+            binds_sent: None,
             search: String::new(),
             config_name: String::new(),
             names: Vec::new(),
@@ -374,7 +391,8 @@ impl App {
 
     /// Switches every module off, now and for the next time.
     pub fn modules_off(&mut self) {
-        self.settings.modules.clear();
+        let off = std::mem::take(&mut self.settings.modules);
+        self.settings.last_values.extend(off);
         let on: Vec<String> = self.state.modules.iter().filter(|m| m.value.is_some()).map(|m| m.id.clone()).collect();
         if self.connected {
             for module in on {
@@ -389,6 +407,77 @@ impl App {
         self.modules_off();
         if self.connected {
             self.close_menu();
+        }
+    }
+
+    /// Switches a module, or changes its value, and says so in the game.
+    pub fn set_module(&mut self, module: &protocol::Module, value: Option<f32>, finished: bool) {
+        let old = self.settings.modules.get(&module.id).copied();
+        if value.is_some() != old.is_some() {
+            let (kind, state) = if value.is_some() { (NoticeKind::On, "on") } else { (NoticeKind::Off, "off") };
+            self.toast(kind, &format!("{}: {state}", module.name));
+        }
+        match value {
+            Some(value) => {
+                self.settings.modules.insert(module.id.clone(), value);
+            }
+            None => {
+                self.settings.modules.remove(&module.id);
+                self.settings.last_values.extend(old.map(|old| (module.id.clone(), old)));
+            }
+        }
+        if finished {
+            self.send(module.name.clone(), Command::SetModule { module: module.id.clone(), value });
+        }
+    }
+
+    /// The user pressed the button that switches this module. It comes back as it was.
+    fn toggle_module(&mut self, id: &str) {
+        let Some(module) = self.state.modules.iter().find(|m| m.id == id).cloned() else { return };
+        if module.unavailable.is_some() {
+            return self.notify(true, format!("{} is not available in this game version", module.name));
+        }
+        let value = match self.settings.modules.contains_key(id) {
+            true => None,
+            false => Some(self.settings.last_values.get(id).copied().unwrap_or(module.default)),
+        };
+        self.set_module(&module, value, true);
+    }
+
+    /// Waits for the next key, or for the next button on a controller.
+    pub fn listen(&mut self, binding: Binding, vr: bool) {
+        self.listening = Some((binding, vr, Instant::now()));
+        self.send_quietly(Command::BindListen { on: true, vr });
+    }
+
+    pub fn stop_listening(&mut self) {
+        if self.listening.take().is_some() && self.connected {
+            self.send_quietly(Command::BindListen { on: false, vr: false });
+        }
+    }
+
+    /// An empty name is no button.
+    pub fn bind(&mut self, binding: &Binding, vr: bool, input: &str) {
+        let s = &mut self.settings;
+        match binding {
+            Binding::Use(id) => {
+                (if vr { &mut s.hands } else { &mut s.keys }).insert(id.clone(), input.to_owned());
+            }
+            Binding::Toggle(module) => {
+                let toggle = s.toggles.entry(module.clone()).or_default();
+                *(if vr { &mut toggle.hand } else { &mut toggle.key }) = input.to_owned();
+            }
+        }
+    }
+
+    /// Tells the game about changes to the buttons.
+    fn send_binds(&mut self) {
+        let s = &self.settings;
+        let (keys, hands, toggles) = (s.keys.clone(), s.hands.clone(), s.toggles.clone());
+        let command = Command::SetBinds { keys, hands, toggles };
+        if self.connected && self.binds_sent.as_ref().is_some_and(|sent| *sent != command) {
+            self.binds_sent = Some(command.clone());
+            self.send_quietly(command);
         }
     }
 
@@ -602,6 +691,8 @@ impl App {
         self.voices.clear();
         self.pending.clear();
         self.joining = None;
+        self.listening = None;
+        self.binds_sent = None;
         self.game_menu = GameMenu::default();
     }
 
@@ -661,6 +752,10 @@ impl App {
                 self.sounds_synced[NOTICE_SOUND] = None; // A new agent has only its own sound.
                 self.menu_sent = None;
                 self.allow_menu();
+                // The agent starts with the usual buttons.
+                let (keys, hands, toggles) = Default::default();
+                self.binds_sent = Some(Command::SetBinds { keys, hands, toggles });
+                self.send_binds();
                 if self.tab == Tab::Log {
                     self.tab = Tab::Dashboard;
                 }
@@ -690,6 +785,12 @@ impl App {
             Message::Checked { actor, findings } => {
                 self.checks.insert(actor, findings);
             }
+            Message::Bound { input } => {
+                if let (Some((binding, vr, _)), Some(input)) = (self.listening.take(), input) {
+                    self.bind(&binding, vr, &input);
+                }
+            }
+            Message::Toggle { module } => self.toggle_module(&module),
             Message::Menu { open } => self.game_menu = GameMenu { open, input: Vec::new() },
             Message::Pointer { at, down, scroll } => self.game_menu.input.push(Pointer { at, down, scroll }),
             Message::Result { id, ok, message } => {
@@ -829,6 +930,10 @@ impl App {
         self.auto_load();
         self.poll_window(ctx);
         self.allow_menu();
+        self.send_binds();
+        if self.tab != Tab::Keybinds || self.listening.as_ref().is_some_and(|(.., since)| since.elapsed() > LISTEN_FOR) {
+            self.stop_listening();
+        }
         self.poll_leaving(ctx);
         if self.notice.as_ref().is_some_and(|(at, ..)| at.elapsed() > Duration::from_secs(8)) {
             self.notice = None;
@@ -956,6 +1061,30 @@ mod tests {
         for (plain, coded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foobar", "Zm9vYmFy")] {
             assert_eq!(base64(plain.as_bytes()), coded);
         }
+    }
+
+    #[test]
+    fn buttons_switch_modules_and_are_kept() {
+        let mut app = App::new(&egui::Context::default(), false);
+        (app.settings, app.settings_path) = (Settings::default(), None);
+        app.state.modules = vec![protocol::Module { id: "fly".into(), default: 10.0, max: 40.0, ..Default::default() }];
+        app.receive(Message::Toggle { module: "fly".into() });
+        assert_eq!(app.settings.modules.get("fly"), Some(&10.0));
+        app.settings.modules.insert("fly".into(), 25.0);
+        app.receive(Message::Toggle { module: "fly".into() });
+        assert!(app.settings.modules.is_empty());
+        app.receive(Message::Toggle { module: "fly".into() });
+        assert_eq!(app.settings.modules.get("fly"), Some(&25.0), "as it was");
+        app.receive(Message::Toggle { module: "gone".into() });
+        assert_eq!(app.settings.modules.len(), 1);
+
+        app.listen(Binding::Use("Dash".into()), true);
+        app.receive(Message::Bound { input: Some("Left grip".into()) });
+        app.receive(Message::Bound { input: Some("A".into()) });
+        assert_eq!(app.settings.hands.get("Dash").map(String::as_str), Some("Left grip"), "nobody asked for the second");
+        app.listen(Binding::Toggle("fly".into()), false);
+        app.receive(Message::Bound { input: None });
+        assert!(app.settings.toggles.is_empty() && app.listening.is_none(), "cancelled");
     }
 
     #[test]
