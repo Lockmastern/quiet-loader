@@ -26,7 +26,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     });
 }
 
-fn played(seconds: f32) -> String {
+pub fn played(seconds: f32) -> String {
     let minutes = seconds as u32 / 60;
     if minutes < 60 { format!("{minutes} min") } else { format!("{} h {} min", minutes / 60, minutes % 60) }
 }

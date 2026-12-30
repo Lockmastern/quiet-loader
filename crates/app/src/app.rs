@@ -194,6 +194,7 @@ pub struct App {
     pub misc: usize,
     pub mods_page: usize,
     pub settings_page: usize,
+    pub info_page: usize,
     /// The button being chosen on the Keybinds tab, whether it is on a controller, and since when.
     pub listening: Option<(Binding, bool, Instant)>,
     binds_sent: Option<Command>,
@@ -278,6 +279,7 @@ impl App {
             misc: 0,
             mods_page: 0,
             settings_page: 0,
+            info_page: 0,
             listening: None,
             binds_sent: None,
             cycle_sent: None,
@@ -622,14 +624,20 @@ impl App {
         }
     }
 
-    /// Says which saved players are new here, and checks everyone who is.
+    /// Says which friends are new here, and checks the others if the user wants that. `before` is who was here.
     fn meet(&mut self, before: &[Player]) {
         let new_id = |p: &&Player| p.user_id.is_some() && !before.iter().any(|b| b.user_id == p.user_id);
         let others = || self.state.players.iter().filter(|p| !p.local);
-        let friends: Vec<_> = others().filter(new_id).filter(|p| self.players.note(p).is_some()).map(|p| self.name_of(p)).collect();
+        let friend = |p: &&Player| self.players.note(p).is_some_and(|n| n.friend && n.alert);
+        let came: Vec<_> = others().filter(new_id).filter(friend).map(|p| self.name_of(p)).collect();
+        let gone = |p: &&Player| !p.local && !self.state.players.iter().any(|now| now.actor == p.actor);
+        let left = before.iter().filter(gone).filter(friend).filter(|_| self.settings.tell_left && self.state.in_room);
+        let left: Vec<_> = left.map(|p| self.name_of(p)).collect();
         let actors: Vec<_> = others().map(|p| p.actor).filter(|a| !before.iter().any(|b| b.actor == *a)).collect();
-        for name in friends {
-            self.notify(false, format!("{name} is in this room"));
+        for (names, what) in [(came, "here"), (left, "gone")] {
+            if let Some(text) = sentence(&names, what) {
+                self.notify(false, text);
+            }
         }
         if self.settings.auto_check {
             self.check_soon(actors);
@@ -639,6 +647,13 @@ impl App {
     pub fn check_soon(&mut self, actors: Vec<i32>) {
         let at = Instant::now() + CHECK_AFTER;
         self.check_later.extend(actors.into_iter().map(|actor| (actor, at)));
+    }
+
+    /// Adds someone in this room to the friends, or removes them.
+    pub fn star(&mut self, actor: i32) {
+        if let Some(player) = self.state.players.iter().find(|p| p.actor == actor && !p.local) {
+            self.players.star(player.user_id.as_deref().unwrap_or_default(), &player.name);
+        }
     }
 
     /// The nickname the user gave a player, with the name.
@@ -883,6 +898,7 @@ impl App {
         self.hello = None;
         self.waiting_since = None;
         self.state = State::default();
+        self.players.see(&self.state, true, players::now());
         self.voices.clear();
         self.pending.clear();
         self.joining = None;
@@ -1191,6 +1207,15 @@ fn same_color(a: [f32; 3], b: [f32; 3]) -> bool {
     a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.06)
 }
 
+/// "Sam is here", "Sam, Al and Bo are here".
+fn sentence(names: &[String], what: &str) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(format!("{one} is {what}")),
+        [first @ .., last] => Some(format!("{} and {last} are {what}", first.join(", "))),
+    }
+}
+
 /// Where Windows keeps it, which may be inside OneDrive.
 fn documents() -> Option<PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
@@ -1319,17 +1344,32 @@ mod tests {
         let mut app = App::new(&egui::Context::default(), false);
         (app.settings, app.settings_path, app.players) = (Settings { auto_check: true, ..Default::default() }, None, Players::default());
         let player = |actor, name: &str, id: Option<&str>| Player { actor, name: name.into(), user_id: id.map(Into::into), ..Default::default() };
-        app.players.add(&player(2, "BOB", Some("ID2")));
+        app.players.star("ID2", "BOB");
+        app.players.star("ID3", "EVE");
+        app.players.notes.get_mut("ID3").unwrap().alert = false;
         app.players.notes.get_mut("ID2").unwrap().nickname = "Robert".into();
         let state = |players| Message::State(State { in_room: true, room: "R".into(), players, ..Default::default() });
         let me = Player { local: true, ..player(1, "ME", Some("ID1")) };
         app.receive(state(vec![me.clone(), player(2, "BOB", None)]));
         assert!(app.notice.is_none() && app.check_later.len() == 1, "no ID yet, and never yourself");
         app.receive(state(vec![me.clone(), player(2, "BOB", Some("ID2"))]));
-        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) is in this room");
+        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) is here");
         app.receive(state(vec![me.clone(), player(2, "BOB", Some("ID2")), player(3, "EVE", Some("ID3"))]));
         assert!(app.notice.is_none(), "once");
         assert_eq!(app.check_later.len(), 2);
+        app.receive(state(vec![me.clone(), player(3, "EVE", Some("ID3"))]));
+        assert!(app.notice.is_none(), "leaving is off");
+        app.settings.tell_left = true;
+        app.receive(state(vec![me.clone(), player(4, "BOB", Some("ID2")), player(3, "EVE", Some("ID3"))]));
+        app.notice = None;
+        app.receive(state(vec![me.clone(), player(3, "EVE", Some("ID3"))]));
+        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) is gone");
+        app.receive(state(vec![me.clone(), player(4, "BOB", Some("ID2")), player(3, "EVE", Some("ID3"))]));
+        app.receive(Message::State(State::default()));
+        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) is here", "you left, not they");
+        app.players.notes.get_mut("ID3").unwrap().alert = true;
+        app.receive(state(vec![me.clone(), player(2, "BOB", Some("ID2")), player(3, "EVE", Some("ID3"))]));
+        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) and EVE are here");
 
         let checked = |legal| Message::Checked { actor: 3, findings: vec![Finding { name: "Void".into(), legal }] };
         app.receive(checked(false));

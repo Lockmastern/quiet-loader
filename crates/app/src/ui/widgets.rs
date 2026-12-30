@@ -128,10 +128,10 @@ pub fn pages(ui: &mut Ui, names: &[&str], current: &mut usize) {
 }
 
 /// Returns whether it was clicked.
-pub fn star(ui: &mut Ui, on: bool) -> bool {
+pub fn star(ui: &mut Ui, on: bool, list: &str) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(18.0, ROW_HEIGHT), Sense::click());
-    let name = if on { "Remove from favorites" } else { "Add to favorites" };
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    let name = if on { format!("Remove from {list}") } else { format!("Add to {list}") };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &name));
     let (symbol, color) = if on { (icons::STAR_ON, look().warn) } else { (icons::STAR, look().text_dim) };
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, symbol, icon_font(14.0), color);
     response.on_hover_text(name).clicked()

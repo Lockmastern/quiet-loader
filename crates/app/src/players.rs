@@ -16,14 +16,33 @@ pub struct Players {
     pub rooms: Vec<Visit>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Note {
     pub nickname: String,
     pub text: String,
     /// What they were called the last time.
     pub name: String,
+    pub friend: bool,
+    /// Say when this friend comes in.
+    pub alert: bool,
+    /// The last time in the same room, in seconds since 1970. 0 is never.
+    pub last_seen: u64,
+    /// Seconds in the same room, all rooms together.
+    pub together: u64,
+    #[serde(skip)]
+    pub here: bool,
 }
+
+impl Default for Note {
+    fn default() -> Self {
+        let (nickname, text, name) = Default::default();
+        Self { nickname, text, name, friend: false, alert: true, last_seen: 0, together: 0, here: false }
+    }
+}
+
+/// Times are brought up to date this often, so the file is not written with every report.
+const TIME_EVERY: u64 = 60;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,14 +94,37 @@ impl Players {
         self.notes.get(player.user_id.as_deref()?)
     }
 
-    pub fn add(&mut self, player: &Player) {
-        if let Some(id) = player.user_id.as_ref().filter(|id| !id.is_empty()) {
-            self.notes.entry(id.clone()).or_insert_with(|| Note { name: player.name.clone(), ..Default::default() });
+    /// Adds or removes a friend. Nicknames and notes stay.
+    pub fn star(&mut self, id: &str, name: &str) {
+        if id.is_empty() {
+            return;
+        }
+        let note = self.notes.entry(id.to_owned()).or_insert_with(|| Note { name: name.to_owned(), ..Default::default() });
+        note.friend = !note.friend;
+        if !note.friend && note.nickname.trim().is_empty() && note.text.trim().is_empty() {
+            self.notes.remove(id);
+        }
+    }
+
+    /// Time spent in the same room with people the user saved, and nobody else.
+    fn count_time(&mut self, state: &State, now: u64) {
+        for (id, note) in &mut self.notes {
+            let here = state.in_room && state.players.iter().any(|p| !p.local && p.user_id.as_ref() == Some(id));
+            let passed = now.saturating_sub(note.last_seen);
+            if note.here && (!here || passed >= TIME_EVERY) {
+                // A longer gap means that the computer slept.
+                note.together += passed.min(2 * TIME_EVERY);
+                note.last_seen = now;
+            } else if here && !note.here {
+                note.last_seen = now;
+            }
+            note.here = here;
         }
     }
 
     /// Call with every report from the game. `joined` is whether the room is a new one.
     pub fn see(&mut self, state: &State, joined: bool, now: u64) {
+        self.count_time(state, now);
         if !state.in_room || state.room.is_empty() {
             return;
         }
@@ -144,21 +186,49 @@ mod tests {
     #[test]
     fn notes_follow_the_id_and_survive_the_file() {
         let mut p = Players::default();
-        p.add(&player("BOB", "1"));
+        p.star("1", "BOB");
         p.notes.get_mut("1").unwrap().nickname = "Robert".into();
-        p.add(&player("OTHER", "1"));
-        p.add(&player("NOBODY", ""));
+        p.star("", "NOBODY");
         p.see(&room("A", vec![player("NEW NAME", "1")]), true, 1);
         assert_eq!(p.notes.len(), 1);
         assert_eq!(p.note(&player("", "1")).map(|n| (n.nickname.as_str(), n.name.as_str())), Some(("Robert", "NEW NAME")));
         let dir = std::env::temp_dir().join(format!("quiet-players-{}", std::process::id()));
         let path = dir.join("players.json");
+        p.see(&State::default(), true, 2);
         p.save(&path).unwrap();
         assert_eq!(Players::load(&path), p);
         std::fs::write(&path, "{broken").unwrap();
         assert_eq!(Players::load(&path), Players::default());
         assert!(dir.join("players.json.bad").exists());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn friends_keep_notes_and_time() {
+        let mut p: Players = serde_json::from_str(r#"{"notes":{"1":{"nickname":"Robert","text":"","name":"BOB"}}}"#).unwrap();
+        assert!(!p.notes["1"].friend && p.notes["1"].alert, "saved before there were friends");
+        p.star("1", "BOB");
+        p.star("2", "AL");
+        assert!(p.notes["1"].friend && p.notes["2"].friend);
+        p.star("1", "BOB");
+        p.star("2", "AL");
+        assert!(!p.notes["1"].friend && !p.notes.contains_key("2"), "only one with a nickname stays");
+
+        let bob = room("A", vec![player("BOB", "1")]);
+        p.see(&bob, true, 1000);
+        let first = p.clone();
+        for now in 1001..1060 {
+            p.see(&bob, false, now);
+        }
+        assert_eq!(p, first, "nothing to write to the file");
+        p.see(&bob, false, 1060);
+        p.see(&room("A", vec![]), false, 1070);
+        assert_eq!((p.notes["1"].together, p.notes["1"].last_seen), (70, 1070));
+        p.see(&room("A", vec![]), false, 1500);
+        assert_eq!((p.notes["1"].together, p.notes["1"].last_seen), (70, 1070));
+        p.see(&bob, false, 2000);
+        p.see(&State::default(), true, 9000);
+        assert_eq!(p.notes["1"].together, 190, "the computer slept");
     }
 
     #[test]

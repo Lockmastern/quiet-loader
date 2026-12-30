@@ -54,7 +54,7 @@ pub fn lines(app: &mut App, ui: &mut Ui, modules: &[Module]) {
         let saved = app.settings.modules.get(&module.id).copied();
         let edit = ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if star(ui, app.settings.favorites.contains(&module.id)) && !app.settings.favorites.remove(&module.id) {
+            if star(ui, app.settings.favorites.contains(&module.id), "favorites") && !app.settings.favorites.remove(&module.id) {
                 app.settings.favorites.insert(module.id.clone());
             }
             ui.vertical(|ui| line(ui, module, saved)).inner

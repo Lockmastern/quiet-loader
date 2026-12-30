@@ -83,6 +83,8 @@ pub struct Settings {
     /// When it last answered, in seconds since 1970, and with what.
     pub update_asked: u64,
     pub newest: String,
+    /// Say when a friend leaves the room.
+    pub tell_left: bool,
     /// Run the mod checks on everyone who joins.
     pub auto_check: bool,
     /// Lets other mod checkers see that you have one.
@@ -141,6 +143,7 @@ impl Default for Settings {
             check_updates: true,
             update_asked: 0,
             newest: String::new(),
+            tell_left: false,
             auto_check: false,
             advertise: false,
             favorites: BTreeSet::new(),

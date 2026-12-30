@@ -1,5 +1,5 @@
 //! Joining and leaving at the top, then the leaderboard.
-use super::{modules, player, section};
+use super::{friends, modules, player, section};
 use super::theme::*;
 use super::widgets::{button, button_edge, caption, card, chip, delete_button, field_edge, list, divider, empty, footnote, primary_button, row, stats, warning};
 use crate::app::{App, REPORT};
@@ -150,19 +150,29 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
     }
     let can_mute = app.unavailable("comfort").is_none();
     let can_report = app.unavailable("report").is_none();
-    let mut action = None;
+    let (mut action, mut star) = (None, None);
     list(ui, |ui| {
         for (i, player) in app.state.players.iter().enumerate() {
             if i > 0 {
                 divider(ui);
             }
-            let player = &Player { name: app.name_of(player), ..player.clone() };
+            let shown = &Player { name: app.name_of(player), ..player.clone() };
             let level = app.voices.get(&player.actor).copied().unwrap_or(0.0);
-            action = ui.push_id(player.actor, |ui| player_row(ui, player, level, can_mute, can_report)).inner.or(action.take());
+            ui.push_id(player.actor, |ui| {
+                ui.horizontal(|ui| {
+                    if friends::star(app, ui, player) {
+                        star = Some(player.actor);
+                    }
+                    action = player_row(ui, shown, level, can_mute, can_report).or(action.take());
+                });
+            });
         }
     });
-    footnote(ui, "The dark bar is how loud someone is. Click the speaker to mute, drag the bar to set the volume. Both change only what you hear, until you leave the room. Reports go to the game's moderators and cannot be taken back.");
+    footnote(ui, "The star makes someone a friend. The dark bar is how loud someone is. Click the speaker to mute, drag the bar to set the volume. Both change only what you hear, until you leave the room. Reports go to the game's moderators and cannot be taken back.");
 
+    if let Some(actor) = star {
+        app.star(actor);
+    }
     let Some((label, command)) = action else { return };
     // Show the change at once instead of waiting for the next report from the game.
     for player in &mut app.state.players {

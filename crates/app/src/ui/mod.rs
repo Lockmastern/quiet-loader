@@ -2,6 +2,7 @@
 mod audio;
 mod computer;
 mod dashboard;
+mod friends;
 mod info;
 mod keybinds;
 #[path = "lite/sound.rs"]

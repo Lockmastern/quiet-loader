@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>QuietAgent</AssemblyName>
     <RootNamespace>QuietAgent</RootNamespace>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <LangVersion>latest</LangVersion>
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
