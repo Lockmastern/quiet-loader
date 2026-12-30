@@ -1,8 +1,9 @@
 //! Joining and leaving at the top, then the leaderboard.
 use super::{modules, player, section};
 use super::theme::*;
-use super::widgets::{button, button_edge, caption, card, chip, field_edge, list, divider, empty, footnote, primary_button, row, stats, warning};
+use super::widgets::{button, button_edge, caption, card, chip, delete_button, field_edge, list, divider, empty, footnote, primary_button, row, stats, warning};
 use crate::app::{App, REPORT};
+use crate::players;
 use egui::{self, text::LayoutJob, vec2, Align, Button, FontId, Label, Layout, Margin, RichText, TextEdit, TextFormat, Ui};
 use protocol::{normalize_room_code, Category, Command, Player, ReportReason};
 
@@ -21,6 +22,44 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     leaderboard(app, ui);
     ui.add_space(12.0);
     modules::groups(app, ui, Category::Room);
+    ui.add_space(12.0);
+    last_rooms(app, ui);
+}
+
+fn last_rooms(app: &mut App, ui: &mut Ui) {
+    caption(ui, "Last rooms");
+    if app.settings.streamer {
+        return card(ui, |ui| empty(ui, "Hidden in streamer mode."));
+    }
+    let now = players::now();
+    let (mut join, mut clear) = (None, false);
+    card(ui, |ui| {
+        if app.players.rooms.is_empty() {
+            return empty(ui, "None yet.");
+        }
+        for room in &app.players.rooms {
+            let here = app.state.in_room && app.state.room == room.code;
+            let kind = if room.private { "private" } else { "public" };
+            let mode = if room.mode.is_empty() { String::new() } else { format!("{}, ", room.mode) };
+            let title = format!("{} ({mode}{kind})", room.code);
+            let when = if here { "now".into() } else { players::ago(room.at, now) };
+            let detail = if room.names.is_empty() { when } else { format!("{when}, with {}", room.names.join(", ")) };
+            row(ui, &title, &detail, |ui| {
+                if button(ui, !here && app.state.room != room.code, "Rejoin").clicked() {
+                    join = Some(room.code.clone());
+                }
+            });
+            divider(ui);
+        }
+        row(ui, "Forget these rooms", "", |ui| clear = delete_button(ui, "rooms"));
+    });
+    footnote(ui, "The last 20, kept on your computer only.");
+    if let Some(code) = join {
+        app.join_room(code);
+    }
+    if clear {
+        app.players.rooms.clear();
+    }
 }
 
 fn join_or_leave(app: &mut App, ui: &mut Ui) {
@@ -117,7 +156,7 @@ fn leaderboard(app: &mut App, ui: &mut Ui) {
             if i > 0 {
                 divider(ui);
             }
-            let player = &Player { name: app.shown(&player.name).into_owned(), ..player.clone() };
+            let player = &Player { name: app.name_of(player), ..player.clone() };
             let level = app.voices.get(&player.actor).copied().unwrap_or(0.0);
             action = ui.push_id(player.actor, |ui| player_row(ui, player, level, can_mute, can_report)).inner.or(action.take());
         }

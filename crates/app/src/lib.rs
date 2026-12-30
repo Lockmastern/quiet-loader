@@ -1,5 +1,6 @@
 pub mod app;
 pub mod audio;
+mod checks;
 #[cfg(all(feature = "glass", feature = "lite"))]
 compile_error!("build glass with --no-default-features");
 
@@ -7,6 +8,7 @@ compile_error!("build glass with --no-default-features");
 pub mod glass;
 mod hotkey;
 pub mod ipc;
+pub mod players;
 mod remove;
 pub mod settings;
 pub mod themes;

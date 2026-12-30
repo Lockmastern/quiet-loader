@@ -59,9 +59,9 @@ theme under a name, as many as you like.
 |---|---|
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, and your favorites |
 | Mods | Every module in one place: search, favorites, and what is on, with a button that turns all of them off. The star beside a module, on any tab, makes it a favorite |
-| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps |
+| Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps, and your last 20 rooms with who was there and a Rejoin button |
 | Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
-| Info | Every player with their color. Get ID shows and copies a player's ID, Get all IDs writes them to `Documents\Quiet Loader\player-ids.txt`, Check and Check all look for signs of mods |
+| Info | Every player with their color. Get ID shows and copies a player's ID, Get all IDs writes them to `Documents\Quiet Loader\player-ids.txt`, Check and Check all look for signs of mods. Save a player to give them a nickname and a note, and get a notification when they are in your room. Checks can also run on their own for everyone who joins |
 | Visual | Your gorilla's color, time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
 | Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance, tag gun |
 | Master | Host of a room only: make a player "it" or infect/cure them, new round, tag everyone (private rooms only), freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
@@ -116,7 +116,10 @@ While web swing and the grappling hook or the checkpoint share a button, web swi
 - **The Master tab** works when you are the host of a room, and changes the game for everyone in it. Tag everyone works only
   in private rooms. The tab uses the game's own host controls and puts everything back when you unload.
 - **The mod check** reads what the game already shares: network properties, cosmetics and one known event. It misses mods that
-  do not show themselves, and a finding is not proof. It also marks you as running a checker, which others in the room can read.
+  do not show themselves, and a finding is not proof.
+  Others cannot see that you have it, unless you switch that on in the Info tab. **Your own list**, `%APPDATA%\QuietLoader\checks.txt`,
+  adds labels to look for or ignores built-in ones. Info > Edit opens it and it explains itself.
+- **Saved players and last rooms** are in `%APPDATA%\QuietLoader\players.json` and never leave your computer. Clean Traces deletes them.
 - **The soundboard and music player** play on your computer, through the output device you pick on Misc > Audio. Point it at a
   virtual audio cable set as the game's microphone to let friends hear it; otherwise only you do.
 - **Mute and volume** change only what you hear, until you leave the room.

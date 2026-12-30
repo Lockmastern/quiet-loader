@@ -78,6 +78,7 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 ## Info, checker and computer
 
 - `Features/Checker.cs` has its own signature list. Its keys are common knowledge among modders, not confirmed.
+- `players.rs` has notes by player ID and the last rooms, `checks.rs` reads the user's own list. The app looks at the file every 2 seconds and sends it as `SetChecks`. The `QuietChecker` label is off by default.
 - `Features/Computer.cs` mirrors `GorillaComputer.screenText` and `functionSelectText`, and calls `PressButton`. The game has no comma, period, left or right key.
 - `GorillaComputer.UpdateColor` only remembers the numbers. Changing the color takes the prefs, `GorillaTagger.UpdateColor` and `RPC_InitializeNoobMaterial`, as in the game's `GrabbingColorPicker`.
 - The game poses the local rig in `VRRig.PostTick`, not `LateUpdate`. Ghost monke takes the rig off `TickSystem<object>`.

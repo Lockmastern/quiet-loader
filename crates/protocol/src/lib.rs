@@ -95,6 +95,8 @@ pub enum Command {
     Check { actor: i32 },
     /// Run the mod checks on everyone in the room.
     CheckAll,
+    /// The user's own list for the checks, on top of the agent's. `advertise` lets others see the checker.
+    SetChecks { list: Vec<Signature>, advertise: bool },
     /// The sound the game plays for a notification. `pcm` is base64 16-bit little-endian mono
     /// samples at `rate` Hz; `None` restores the built-in chime.
     NotificationSound { pcm: Option<String>, rate: u32 },
@@ -305,6 +307,24 @@ pub enum Message {
     Bye,
 }
 
+/// What a label on a player means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckKind {
+    Mod,
+    Cheat,
+    /// Never shown.
+    Ignore,
+}
+
+/// A label that mods put on their player, and what to show for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signature {
+    pub key: String,
+    pub name: String,
+    pub kind: CheckKind,
+}
+
 /// One thing the mod checker found on a player.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -393,6 +413,9 @@ mod tests {
     fn checker_and_computer_wire() {
         let line = serde_json::to_string(&Envelope { id: 1, command: Command::Check { actor: 9 } }).unwrap();
         assert_eq!(line, r#"{"id":1,"cmd":"check","actor":9}"#);
+        let list = vec![Signature { key: "a".into(), name: "B".into(), kind: CheckKind::Cheat }];
+        let line = serde_json::to_string(&Envelope { id: 1, command: Command::SetChecks { list, advertise: false } }).unwrap();
+        assert_eq!(line, r#"{"id":1,"cmd":"set_checks","list":[{"key":"a","name":"B","kind":"cheat"}],"advertise":false}"#);
         let line = serde_json::to_string(&Envelope { id: 2, command: Command::MasterTagAll }).unwrap();
         assert_eq!(line, r#"{"id":2,"cmd":"master_tag_all"}"#);
         let line = serde_json::to_string(&Envelope { id: 3, command: Command::ComputerKey { key: "option1".into() } }).unwrap();

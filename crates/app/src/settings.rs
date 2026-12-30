@@ -76,6 +76,10 @@ pub struct Settings {
     pub hands: BTreeMap<String, String>,
     /// Buttons that switch a module on and off.
     pub toggles: BTreeMap<String, ToggleBind>,
+    /// Run the mod checks on everyone who joins.
+    pub auto_check: bool,
+    /// Lets other mod checkers see that you have one.
+    pub advertise: bool,
     /// Modules with a star.
     pub favorites: BTreeSet<String>,
 }
@@ -126,6 +130,8 @@ impl Default for Settings {
             keys: BTreeMap::new(),
             hands: BTreeMap::new(),
             toggles: BTreeMap::new(),
+            auto_check: false,
+            advertise: false,
             favorites: BTreeSet::new(),
         }
     }

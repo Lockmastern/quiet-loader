@@ -9,8 +9,8 @@ namespace QuietAgent.Features
     /// <summary>
     /// Looks at other players for signs of mods, the way public checkers do, using only what the
     /// game already shares: their network properties, their cosmetics, and known mod events.
-    /// Nothing of theirs is changed. It also sets one network property of yours, "QuietChecker", which
-    /// anyone in the room can read, so that other checkers can see this one.
+    /// Nothing of theirs is changed. If the user wants others to see the checker, it sets one network
+    /// property of yours, "QuietChecker", which anyone in the room can read.
     /// </summary>
     public sealed class Checker : Feature
     {
@@ -49,7 +49,9 @@ namespace QuietAgent.Features
         const string Advert = "QuietChecker";
         readonly HashSet<int> consoleUsers = new HashSet<int>();
         string room;
-        bool subscribed, advertised;
+        bool subscribed, advertise, advertised;
+        /// <summary>The user's own list, which wins over the one above. Null is never shown.</summary>
+        Dictionary<string, (string title, bool legal)?> own = new Dictionary<string, (string, bool)?>();
 
         public Checker(Action<JObject> send) => this.send = send;
 
@@ -67,22 +69,34 @@ namespace QuietAgent.Features
             // Forget console users and advertise again when the room changes.
             string now = network.InRoom ? network.RoomName : null;
             if (now != room) { room = now; consoleUsers.Clear(); advertised = false; }
-            if (now != null && !advertised) { Advertise(); advertised = true; }
+            if (now != null && advertise && !advertised) { Advertise(true); advertised = true; }
         }
 
-        // Let other checkers know one is here, as public ones do, so they can show it too.
-        void Advertise()
+        // Let other checkers know one is here, as public ones do, so they can show it too. Null takes it away.
+        static void Advertise(bool on)
         {
             try
             {
                 var me = NetworkSystem.Instance.LocalPlayer?.GetPlayerRef();
-                me?.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { Advert, true } });
+                me?.SetCustomProperties(new ExitGames.Client.Photon.Hashtable { { Advert, on ? (object)true : null } });
             }
             catch { /* advertising is optional */ }
         }
 
         public override bool Handle(string command, JObject args)
         {
+            if (command == "set_checks")
+            {
+                var list = new Dictionary<string, (string, bool)?>(StringComparer.OrdinalIgnoreCase);
+                foreach (JObject item in (JArray)args["list"])
+                    list[(string)item["key"]] = (string)item["kind"] == "ignore" ? ((string, bool)?)null
+                        : ((string)item["name"], (string)item["kind"] == "mod");
+                own = list;
+                bool before = advertise;
+                advertise = (bool)args["advertise"];
+                if (before && !advertise) { Advertise(false); advertised = false; }
+                return true;
+            }
             if (command == "check") { Check(Find((int)args["actor"])); return true; }
             if (command == "check_all")
             {
@@ -112,8 +126,11 @@ namespace QuietAgent.Features
                 var props = player.GetPlayerRef()?.CustomProperties;
                 if (props != null)
                     foreach (var key in props.Keys)
-                        if (key != null && Signatures.TryGetValue(key.ToString(), out var sig))
-                            Add(sig.title, sig.legal);
+                    {
+                        if (key == null) continue;
+                        if (own.TryGetValue(key.ToString(), out var mine)) { if (mine is var (title, legal)) Add(title, legal); }
+                        else if (Signatures.TryGetValue(key.ToString(), out var sig)) Add(sig.title, sig.legal);
+                    }
             }
             catch { /* some players hide their properties */ }
 
@@ -152,7 +169,8 @@ namespace QuietAgent.Features
         {
             var network = NetworkSystem.Instance;
             if (network != null && subscribed) network.OnRaiseEvent -= OnEvent;
-            subscribed = advertised = false;
+            if (advertised) Advertise(false);
+            subscribed = advertise = advertised = false;
             consoleUsers.Clear();
         }
     }

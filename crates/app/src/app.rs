@@ -1,17 +1,19 @@
 //! Application state: scanning, injecting, and the link to the agent.
 use crate::audio::{self, Decoded};
+use crate::checks;
 use crate::hotkey::Hotkey;
 use crate::ipc::{Event, Session};
+use crate::players::{self, Players};
 use crate::remove;
 use crate::settings::{self, Config, Settings};
 use crate::ui;
 use injector::process::Scan;
-use protocol::{Command, Envelope, Finding, Hello, Message, NoticeKind, State, Weather, PROTOCOL_VERSION};
+use protocol::{Command, Envelope, Finding, Hello, Message, NoticeKind, Player, Signature, State, Weather, PROTOCOL_VERSION};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const JOIN: &str = "Join room";
 pub const REPORT: &str = "Report";
@@ -43,6 +45,10 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(90);
 const GAME_START: Duration = Duration::from_secs(15);
 /// A little longer than the agent waits.
 const LISTEN_FOR: Duration = Duration::from_secs(16);
+const PLAYERS: &str = "players.json";
+/// A player who just joined has not shared everything yet.
+const CHECK_AFTER: Duration = Duration::from_secs(3);
+const LOOK_EVERY: Duration = Duration::from_secs(2);
 const MENU_EVERY: Duration = Duration::from_millis(150);
 const AUTO_TRIES: u32 = 3;
 const AUTO_RETRY: Duration = Duration::from_secs(10);
@@ -88,6 +94,16 @@ pub enum Binding {
     Use(String),
     /// Switching a module on and off.
     Toggle(String),
+}
+
+/// The user's own list for the mod check.
+#[derive(Default)]
+struct CheckList {
+    list: Vec<Signature>,
+    /// When the file was last changed, and when we last looked.
+    changed: Option<SystemTime>,
+    looked: Option<Instant>,
+    sent: Option<Command>,
 }
 
 /// What the Stealth tab can delete.
@@ -136,6 +152,14 @@ pub struct App {
     pub checks: HashMap<i32, Vec<Finding>>,
     /// Players whose user ID is shown in the Info tab.
     pub revealed: HashSet<i32>,
+    /// Notes and the last rooms, and how they are in the file.
+    pub players: Players,
+    players_saved: Players,
+    /// Players to check on their own, once their game had time to share everything.
+    check_later: Vec<(i32, Instant)>,
+    /// Checks the user did not ask for. They speak up only if they find something.
+    checking: HashSet<i32>,
+    check_list: CheckList,
     /// The color just picked, until the game reports it back.
     pub color_edit: Option<[f32; 3]>,
     /// Sound files being decoded, with the slot each is for.
@@ -204,6 +228,7 @@ impl App {
         });
         let settings_path = settings::default_path();
         let settings = settings_path.as_deref().map(settings::load).unwrap_or_default();
+        let players = settings_path.as_deref().map(|p| Players::load(&p.with_file_name(PLAYERS))).unwrap_or_default();
         Self {
             tab: Tab::Log,
             saved: settings.clone(),
@@ -215,6 +240,11 @@ impl App {
             voices: HashMap::new(),
             checks: HashMap::new(),
             revealed: HashSet::new(),
+            players_saved: players.clone(),
+            players,
+            check_later: Vec::new(),
+            checking: HashSet::new(),
+            check_list: CheckList::default(),
             color_edit: None,
             sound_decode: Vec::new(),
             sounds_synced: [None, None, None, None],
@@ -521,6 +551,96 @@ impl App {
         self.send("Check all", Command::CheckAll);
     }
 
+    /// Says which saved players are new here, and checks everyone who is.
+    fn meet(&mut self, before: &[Player]) {
+        let new_id = |p: &&Player| p.user_id.is_some() && !before.iter().any(|b| b.user_id == p.user_id);
+        let others = || self.state.players.iter().filter(|p| !p.local);
+        let friends: Vec<_> = others().filter(new_id).filter(|p| self.players.note(p).is_some()).map(|p| self.name_of(p)).collect();
+        let actors: Vec<_> = others().map(|p| p.actor).filter(|a| !before.iter().any(|b| b.actor == *a)).collect();
+        for name in friends {
+            self.notify(false, format!("{name} is in this room"));
+        }
+        if self.settings.auto_check {
+            self.check_soon(actors);
+        }
+    }
+
+    pub fn check_soon(&mut self, actors: Vec<i32>) {
+        let at = Instant::now() + CHECK_AFTER;
+        self.check_later.extend(actors.into_iter().map(|actor| (actor, at)));
+    }
+
+    /// The nickname the user gave a player, with the name.
+    pub fn name_of(&self, player: &Player) -> String {
+        match self.players.note(player) {
+            Some(note) if !note.nickname.trim().is_empty() && !self.settings.streamer => {
+                format!("{} ({})", note.nickname.trim(), player.name)
+            }
+            _ => self.shown(&player.name).into_owned(),
+        }
+    }
+
+    fn poll_checks(&mut self) {
+        let now = Instant::now();
+        let (due, later) = std::mem::take(&mut self.check_later).into_iter().partition(|(_, at)| *at <= now);
+        self.check_later = later;
+        for (actor, _) in due {
+            if self.settings.auto_check && self.state.players.iter().any(|p| p.actor == actor) {
+                self.checking.insert(actor);
+                self.send_quietly(Command::Check { actor });
+            }
+        }
+        if self.check_list.looked.is_none_or(|at| at.elapsed() > LOOK_EVERY) {
+            self.check_list.looked = Some(now);
+            self.read_check_list();
+        }
+        let command = Command::SetChecks { list: self.check_list.list.clone(), advertise: self.settings.advertise };
+        if self.connected && self.hello.is_some() && self.check_list.sent.as_ref() != Some(&command) {
+            self.check_list.sent = Some(command.clone());
+            self.send_quietly(command);
+        }
+    }
+
+    fn check_file(&self) -> Option<PathBuf> {
+        self.settings_path.as_ref().map(|path| path.with_file_name(checks::FILE))
+    }
+
+    /// Only if the file changed.
+    fn read_check_list(&mut self) {
+        let Some(path) = self.check_file() else { return };
+        let changed = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if changed == self.check_list.changed {
+            return;
+        }
+        let text = if changed.is_some() { std::fs::read(&path) } else { Ok(Vec::new()) };
+        // An editor may be busy with it. Then the next look gets it.
+        let Ok(text) = text else { return };
+        let (list, bad) = checks::parse(&String::from_utf8_lossy(&text));
+        (self.check_list.list, self.check_list.changed) = (list, changed);
+        if !bad.is_empty() {
+            self.notify(true, checks::complain(&bad));
+        }
+    }
+
+    pub fn own_checks(&self) -> usize {
+        self.check_list.list.len()
+    }
+
+    /// Opens the user's list in Notepad, and starts it if there is none.
+    pub fn edit_check_list(&mut self) {
+        let Some(path) = self.check_file() else { return };
+        let write = || -> std::io::Result<()> {
+            if !path.exists() {
+                std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+                std::fs::write(&path, checks::TEMPLATE.replace('\n', "\r\n"))?;
+            }
+            std::process::Command::new("notepad").arg(&path).spawn().map(drop)
+        };
+        if let Err(e) = write() {
+            self.notify(true, format!("Could not open {}: {e}", path.display()));
+        }
+    }
+
     /// Press a key on the virtual computer. Quiet, because it happens for every key.
     pub fn computer_key(&mut self, key: impl Into<String>) {
         self.send_quietly(Command::ComputerKey { key: key.into() });
@@ -622,6 +742,9 @@ impl App {
         }
         self.settings = Settings::default();
         self.saved = self.settings.clone();
+        self.players = Players::default();
+        self.players_saved = Players::default();
+        self.check_list = CheckList::default();
         self.room_input.clear();
         self.log.clear();
         match self.settings_path.as_deref().map(|path| (path, settings::clean(path))) {
@@ -693,6 +816,9 @@ impl App {
         self.joining = None;
         self.listening = None;
         self.binds_sent = None;
+        self.check_later.clear();
+        self.checking.clear();
+        self.check_list.sent = None;
         self.game_menu = GameMenu::default();
     }
 
@@ -762,11 +888,14 @@ impl App {
             }
             Message::State(state) => {
                 // Mod checks and revealed IDs belong to one room, so drop them when it changes.
-                if state.room != self.state.room || !state.in_room {
+                let moved = state.room != self.state.room || !state.in_room;
+                if moved {
                     self.checks.clear();
                     self.revealed.clear();
+                    self.check_later.clear();
+                    self.checking.clear();
                 }
-                self.state = state;
+                let before = std::mem::replace(&mut self.state, state);
                 if !self.state.in_room {
                     self.voices.clear();
                 }
@@ -780,9 +909,18 @@ impl App {
                         self.names.push(player.name.clone());
                     }
                 }
+                self.meet(if moved { &[] } else { &before.players });
+                self.players.see(&self.state, moved, players::now());
             }
             Message::Voices { levels } => self.voices = levels.into_iter().collect(),
             Message::Checked { actor, findings } => {
+                let bad: Vec<_> = findings.iter().filter(|f| !f.legal).map(|f| f.name.as_str()).collect();
+                let player = self.state.players.iter().find(|p| p.actor == actor);
+                if let (true, false, Some(player)) = (self.checking.remove(&actor), bad.is_empty(), player) {
+                    let text = format!("{} may be cheating: {}", self.name_of(player), bad.join(", "));
+                    self.toast(NoticeKind::Warning, &text);
+                    self.notify_here(false, text);
+                }
                 self.checks.insert(actor, findings);
             }
             Message::Bound { input } => {
@@ -842,6 +980,17 @@ impl App {
         }
         for (module, value) in s.modules {
             self.send("Module", Command::SetModule { module, value: Some(value) });
+        }
+    }
+
+    fn save_players(&mut self) {
+        if self.players == self.players_saved {
+            return;
+        }
+        self.players_saved = self.players.clone();
+        let path = self.settings_path.as_ref().map(|path| path.with_file_name(PLAYERS));
+        if let Some(Err(e)) = path.map(|path| self.players.save(&path)) {
+            self.notify(true, format!("Could not save players and rooms: {e}"));
         }
     }
 
@@ -931,6 +1080,7 @@ impl App {
         self.poll_window(ctx);
         self.allow_menu();
         self.send_binds();
+        self.poll_checks();
         if self.tab != Tab::Keybinds || self.listening.as_ref().is_some_and(|(.., since)| since.elapsed() > LISTEN_FOR) {
             self.stop_listening();
         }
@@ -946,6 +1096,7 @@ impl App {
         if !ctx.input(|i| i.pointer.any_down()) || self.seen.1.elapsed() > SAVE_AFTER {
             self.save_settings();
         }
+        self.save_players();
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 
@@ -1085,6 +1236,38 @@ mod tests {
         app.listen(Binding::Toggle("fly".into()), false);
         app.receive(Message::Bound { input: None });
         assert!(app.settings.toggles.is_empty() && app.listening.is_none(), "cancelled");
+    }
+
+    #[test]
+    fn saved_players_and_cheaters_are_announced() {
+        let mut app = App::new(&egui::Context::default(), false);
+        (app.settings, app.settings_path, app.players) = (Settings { auto_check: true, ..Default::default() }, None, Players::default());
+        let player = |actor, name: &str, id: Option<&str>| Player { actor, name: name.into(), user_id: id.map(Into::into), ..Default::default() };
+        app.players.add(&player(2, "BOB", Some("ID2")));
+        app.players.notes.get_mut("ID2").unwrap().nickname = "Robert".into();
+        let state = |players| Message::State(State { in_room: true, room: "R".into(), players, ..Default::default() });
+        let me = Player { local: true, ..player(1, "ME", Some("ID1")) };
+        app.receive(state(vec![me.clone(), player(2, "BOB", None)]));
+        assert!(app.notice.is_none() && app.check_later.len() == 1, "no ID yet, and never yourself");
+        app.receive(state(vec![me.clone(), player(2, "BOB", Some("ID2"))]));
+        assert_eq!(app.notice.take().unwrap().2, "Robert (BOB) is in this room");
+        app.receive(state(vec![me.clone(), player(2, "BOB", Some("ID2")), player(3, "EVE", Some("ID3"))]));
+        assert!(app.notice.is_none(), "once");
+        assert_eq!(app.check_later.len(), 2);
+
+        let checked = |legal| Message::Checked { actor: 3, findings: vec![Finding { name: "Void".into(), legal }] };
+        app.receive(checked(false));
+        assert!(app.notice.is_none(), "the user asked for this one");
+        app.checking.insert(3);
+        app.receive(checked(true));
+        assert!(app.notice.is_none(), "a harmless mod");
+        app.checking.insert(3);
+        app.receive(checked(false));
+        assert_eq!(app.notice.take().unwrap().2, "EVE may be cheating: Void");
+        app.settings.streamer = true;
+        assert!(!app.name_of(&app.state.players[1]).contains("Robert"));
+        app.receive(Message::State(State::default()));
+        assert!(app.check_later.is_empty() && app.players.rooms[0].names == ["BOB", "EVE"]);
     }
 
     #[test]

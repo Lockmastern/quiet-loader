@@ -1,0 +1,170 @@
+//! Players with a note, and the last rooms. Kept in %APPDATA%\\QuietLoader\\players.json, never sent anywhere.
+use protocol::{Player, State};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const MAX_ROOMS: usize = 20;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Players {
+    /// By the player's ID, which stays the same when the name changes.
+    pub notes: BTreeMap<String, Note>,
+    /// The newest first.
+    pub rooms: Vec<Visit>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Note {
+    pub nickname: String,
+    pub text: String,
+    /// What they were called the last time.
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Visit {
+    pub code: String,
+    pub mode: String,
+    pub private: bool,
+    /// When you joined, in seconds since 1970.
+    pub at: u64,
+    pub names: Vec<String>,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
+}
+
+/// As people say it. A clock that was set back counts as now.
+pub fn ago(at: u64, now: u64) -> String {
+    let minutes = now.saturating_sub(at) / 60;
+    let (n, unit) = match minutes {
+        0 => return "just now".into(),
+        1..60 => (minutes, "minute"),
+        60..1440 => (minutes / 60, "hour"),
+        _ => (minutes / 1440, "day"),
+    };
+    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
+}
+
+impl Players {
+    /// A damaged file is kept as `players.json.bad`.
+    pub fn load(path: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
+        serde_json::from_str(&text).unwrap_or_else(|_| {
+            let _ = std::fs::rename(path, path.with_extension("json.bad"));
+            Self::default()
+        })
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let temp = path.with_extension("json.tmp");
+        std::fs::write(&temp, serde_json::to_string_pretty(self)?)?;
+        std::fs::rename(temp, path)
+    }
+
+    pub fn note(&self, player: &Player) -> Option<&Note> {
+        self.notes.get(player.user_id.as_deref()?)
+    }
+
+    pub fn add(&mut self, player: &Player) {
+        if let Some(id) = player.user_id.as_ref().filter(|id| !id.is_empty()) {
+            self.notes.entry(id.clone()).or_insert_with(|| Note { name: player.name.clone(), ..Default::default() });
+        }
+    }
+
+    /// Call with every report from the game. `joined` is whether the room is a new one.
+    pub fn see(&mut self, state: &State, joined: bool, now: u64) {
+        if !state.in_room || state.room.is_empty() {
+            return;
+        }
+        if joined || self.rooms.is_empty() {
+            // One line per room, with everyone met there.
+            let old = self.rooms.iter().position(|r| r.code == state.room).map(|i| self.rooms.remove(i));
+            let names = old.map(|r| r.names).unwrap_or_default();
+            self.rooms.insert(0, Visit { code: state.room.clone(), at: now, names, ..Default::default() });
+            self.rooms.truncate(MAX_ROOMS);
+        }
+        let room = &mut self.rooms[0];
+        if room.code == state.room {
+            (room.mode, room.private) = (state.mode.clone(), state.private);
+            for player in state.players.iter().filter(|p| !p.local && !p.name.is_empty()) {
+                if !room.names.contains(&player.name) {
+                    room.names.push(player.name.clone());
+                }
+            }
+        }
+        for player in &state.players {
+            let note = player.user_id.as_ref().and_then(|id| self.notes.get_mut(id));
+            if let Some(note) = note.filter(|n| n.name != player.name && !player.name.is_empty()) {
+                note.name.clone_from(&player.name);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn player(name: &str, id: &str) -> Player {
+        Player { name: name.into(), user_id: Some(id.into()), ..Default::default() }
+    }
+
+    fn room(code: &str, players: Vec<Player>) -> State {
+        State { in_room: true, room: code.into(), players, ..Default::default() }
+    }
+
+    #[test]
+    fn rooms_are_kept_once_and_not_forever() {
+        let mut p = Players::default();
+        p.see(&State::default(), true, 1);
+        assert!(p.rooms.is_empty());
+        p.see(&room("A", vec![player("BOB", "1"), Player { local: true, name: "ME".into(), ..Default::default() }]), true, 1);
+        p.see(&room("A", vec![player("AL", "2")]), false, 2);
+        assert_eq!((p.rooms[0].names.join(" ").as_str(), p.rooms[0].at), ("BOB AL", 1));
+        p.see(&room("B", vec![]), true, 3);
+        p.see(&room("A", vec![]), true, 4);
+        assert_eq!(p.rooms.iter().map(|r| r.code.as_str()).collect::<String>(), "AB");
+        assert_eq!((p.rooms[0].names.len(), p.rooms[0].at), (2, 4));
+        for i in 0..30 {
+            p.see(&room(&format!("R{i}"), vec![]), true, 5);
+        }
+        assert_eq!((p.rooms.len(), p.rooms[0].code.as_str()), (MAX_ROOMS, "R29"));
+    }
+
+    #[test]
+    fn notes_follow_the_id_and_survive_the_file() {
+        let mut p = Players::default();
+        p.add(&player("BOB", "1"));
+        p.notes.get_mut("1").unwrap().nickname = "Robert".into();
+        p.add(&player("OTHER", "1"));
+        p.add(&player("NOBODY", ""));
+        p.see(&room("A", vec![player("NEW NAME", "1")]), true, 1);
+        assert_eq!(p.notes.len(), 1);
+        assert_eq!(p.note(&player("", "1")).map(|n| (n.nickname.as_str(), n.name.as_str())), Some(("Robert", "NEW NAME")));
+        let dir = std::env::temp_dir().join(format!("quiet-players-{}", std::process::id()));
+        let path = dir.join("players.json");
+        p.save(&path).unwrap();
+        assert_eq!(Players::load(&path), p);
+        std::fs::write(&path, "{broken").unwrap();
+        assert_eq!(Players::load(&path), Players::default());
+        assert!(dir.join("players.json.bad").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn times_in_words() {
+        let words = [0, 60, 3 * 60, 3600, 50 * 3600].map(|s| ago(1_000_000 - s, 1_000_000));
+        assert_eq!(words, ["just now", "1 minute ago", "3 minutes ago", "1 hour ago", "2 days ago"]);
+        assert_eq!(ago(10, 5), "just now");
+    }
+}
