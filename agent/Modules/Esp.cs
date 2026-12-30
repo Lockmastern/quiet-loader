@@ -18,6 +18,9 @@ namespace QuietAgent.Modules
 
         protected static Color ColorOf(VRRig rig)
         {
+            // Who is tagged matters more than who is a friend.
+            bool tagged = Colors == Scheme.Tagged && rig.setMatIndex > 0;
+            if (!tagged && Features.Friends.Is(rig, out _)) return Features.Friends.Color;
             if (Colors == Scheme.Own) return new Color(rig.playerColor.r, rig.playerColor.g, rig.playerColor.b);
             if (Colors == Scheme.Tagged || GTPlayer.Instance == null) return rig.setMatIndex > 0 ? Draw.Tagged : Draw.Untagged;
             // From red, right here, to blue, 40 meters away.

@@ -97,6 +97,8 @@ pub enum Command {
     CheckAll,
     /// The user's own list for the checks, on top of the agent's. `advertise` lets others see the checker.
     SetChecks { list: Vec<Signature>, advertise: bool },
+    /// Players with a look of their own in the overlays. The color is 0..255.
+    SetFriends { friends: Vec<Friend>, color: [u8; 3] },
     /// The sound the game plays for a notification. `pcm` is base64 16-bit little-endian mono
     /// samples at `rate` Hz; `None` restores the built-in chime.
     NotificationSound { pcm: Option<String>, rate: u32 },
@@ -160,6 +162,13 @@ pub struct Player {
     pub reported: Vec<ReportReason>,
     /// The player's game user id. `None` until the Info tab asks the agent to include it.
     pub user_id: Option<String>,
+}
+
+/// `name` is the nickname the user gave them, or empty.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Friend {
+    pub id: String,
+    pub name: String,
 }
 
 /// The tab that lists a module.
@@ -433,6 +442,9 @@ mod tests {
         let list = vec![Signature { key: "a".into(), name: "B".into(), kind: CheckKind::Cheat }];
         let line = serde_json::to_string(&Envelope { id: 1, command: Command::SetChecks { list, advertise: false } }).unwrap();
         assert_eq!(line, r#"{"id":1,"cmd":"set_checks","list":[{"key":"a","name":"B","kind":"cheat"}],"advertise":false}"#);
+        let friends = vec![Friend { id: "A1".into(), name: "Sam".into() }];
+        let line = serde_json::to_string(&Envelope { id: 1, command: Command::SetFriends { friends, color: [1, 2, 3] } }).unwrap();
+        assert_eq!(line, r#"{"id":1,"cmd":"set_friends","friends":[{"id":"A1","name":"Sam"}],"color":[1,2,3]}"#);
         let line = serde_json::to_string(&Envelope { id: 2, command: Command::MasterTagAll }).unwrap();
         assert_eq!(line, r#"{"id":2,"cmd":"master_tag_all"}"#);
         let line = serde_json::to_string(&Envelope { id: 3, command: Command::ComputerKey { key: "option1".into() } }).unwrap();

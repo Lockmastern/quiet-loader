@@ -121,7 +121,14 @@ namespace QuietAgent.Modules
             if (camera == null) return;
             labels.Begin();
             foreach (var rig in Draw.OtherPlayers())
-                labels.Add(rig, (rig.Creator?.SanitizedNickName ?? "") + NameDetails.Of(rig), 0.65f, rig.setMatIndex > 0 ? Draw.Tagged : Color.white, camera.transform);
+            {
+                string name = rig.Creator?.SanitizedNickName ?? "";
+                bool friend = Features.Friends.Is(rig, out string nickname);
+                // The game's font has no star.
+                if (friend) name = "* " + (nickname == "" ? name : $"{nickname} ({name})");
+                var color = rig.setMatIndex > 0 ? Draw.Tagged : friend ? Features.Friends.Color : Color.white;
+                labels.Add(rig, name + NameDetails.Of(rig), 0.65f, color, camera.transform);
+            }
             labels.End();
         }
 

@@ -8,7 +8,7 @@ use crate::remove;
 use crate::settings::{self, Config, Settings};
 use crate::{ui, update};
 use injector::process::Scan;
-use protocol::{Command, Envelope, Finding, Hello, Message, NoticeKind, Player, Signature, State, Weather, PROTOCOL_VERSION};
+use protocol::{Friend, Command, Envelope, Finding, Hello, Message, NoticeKind, Player, Signature, State, Weather, PROTOCOL_VERSION};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -199,6 +199,7 @@ pub struct App {
     pub listening: Option<(Binding, bool, Instant)>,
     binds_sent: Option<Command>,
     cycle_sent: Option<Command>,
+    friends_sent: Option<Command>,
     /// Typed on the Mods tab.
     pub search: String,
     /// Typed for the next config.
@@ -283,6 +284,7 @@ impl App {
             listening: None,
             binds_sent: None,
             cycle_sent: None,
+            friends_sent: None,
             search: String::new(),
             config_name: String::new(),
             names: Vec::new(),
@@ -649,6 +651,18 @@ impl App {
         self.check_later.extend(actors.into_iter().map(|actor| (actor, at)));
     }
 
+    fn send_friends(&mut self) {
+        let friends = self.players.notes.iter().filter(|(_, n)| n.friend).map(|(id, n)| Friend {
+            id: id.clone(),
+            name: if self.settings.streamer { String::new() } else { n.nickname.trim().to_owned() },
+        });
+        let command = Command::SetFriends { friends: friends.collect(), color: self.settings.friend_color };
+        if self.connected && self.hello.is_some() && self.friends_sent.as_ref() != Some(&command) {
+            self.friends_sent = Some(command.clone());
+            self.send_quietly(command);
+        }
+    }
+
     /// Adds someone in this room to the friends, or removes them.
     pub fn star(&mut self, actor: i32) {
         if let Some(player) = self.state.players.iter().find(|p| p.actor == actor && !p.local) {
@@ -905,6 +919,7 @@ impl App {
         self.listening = None;
         self.binds_sent = None;
         self.cycle_sent = None;
+        self.friends_sent = None;
         self.check_later.clear();
         self.checking.clear();
         self.check_list.sent = None;
@@ -1171,6 +1186,7 @@ impl App {
         self.allow_menu();
         self.send_binds();
         self.send_cycle();
+        self.send_friends();
         self.poll_checks();
         self.poll_update();
         if self.tab != Tab::Keybinds || self.listening.as_ref().is_some_and(|(.., since)| since.elapsed() > LISTEN_FOR) {

@@ -35,8 +35,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     footnote(ui, "Only what you saw while you were in the same room. The menu cannot see where friends are otherwise. This stays on your computer.");
     ui.add_space(12.0);
-    caption(ui, "Alerts");
+    caption(ui, "Options");
     card(ui, |ui| {
+        let about = "For ESP, distance, lines, trails, the radar and names. Taggers stay orange. Only you see it";
+        row(ui, "Color in the game", about, |ui| {
+            ui.spacing_mut().interact_size.x = 78.0;
+            let response = ui.color_edit_button_srgb(&mut app.settings.friend_color);
+            field_edge(ui, &response);
+            widgets::click_sound(&response);
+        });
+        divider(ui);
         let about = "The switch beside a friend is for coming in";
         row(ui, "Tell me when friends leave the room", about, |ui| toggle(ui, &mut app.settings.tell_left, "Tell me when friends leave the room"));
     });

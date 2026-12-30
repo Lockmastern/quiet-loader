@@ -83,6 +83,8 @@ pub struct Settings {
     /// When it last answered, in seconds since 1970, and with what.
     pub update_asked: u64,
     pub newest: String,
+    /// Friends in the overlays.
+    pub friend_color: [u8; 3],
     /// Say when a friend leaves the room.
     pub tell_left: bool,
     /// Run the mod checks on everyone who joins.
@@ -143,6 +145,7 @@ impl Default for Settings {
             check_updates: true,
             update_asked: 0,
             newest: String::new(),
+            friend_color: [255, 90, 200],
             tell_left: false,
             auto_check: false,
             advertise: false,
