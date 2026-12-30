@@ -13,3 +13,4 @@ mod remove;
 pub mod settings;
 pub mod themes;
 pub mod ui;
+pub mod update;

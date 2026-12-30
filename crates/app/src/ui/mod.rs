@@ -23,6 +23,7 @@ mod modules;
 mod parts;
 mod player;
 mod room;
+mod session;
 mod settings;
 mod stealth;
 #[cfg_attr(feature = "lite", path = "lite/theme.rs")]

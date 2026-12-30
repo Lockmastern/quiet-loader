@@ -6,7 +6,7 @@ use crate::ipc::{Event, Session};
 use crate::players::{self, Players};
 use crate::remove;
 use crate::settings::{self, Config, Settings};
-use crate::ui;
+use crate::{ui, update};
 use injector::process::Scan;
 use protocol::{Command, Envelope, Finding, Hello, Message, NoticeKind, Player, Signature, State, Weather, PROTOCOL_VERSION};
 use std::borrow::Cow;
@@ -113,6 +113,18 @@ pub enum Removal {
     Destroy,
 }
 
+/// One point of the graphs.
+pub struct Sample {
+    pub at: Instant,
+    pub fps: f32,
+    pub ping: Option<f32>,
+}
+
+/// How far back the graphs go.
+pub const HISTORY: Duration = Duration::from_secs(300);
+const SAMPLE_EVERY: Duration = Duration::from_secs(1);
+const UPDATE_EVERY: u64 = 24 * 60 * 60;
+
 pub struct LogLine {
     pub at: Duration,
     pub error: bool,
@@ -153,6 +165,11 @@ pub struct App {
     /// Players whose user ID is shown in the Info tab.
     pub revealed: HashSet<i32>,
     /// Notes and the last rooms, and how they are in the file.
+    /// FPS and ping of the last minutes, the newest last.
+    pub history: VecDeque<Sample>,
+    /// Waits for GitHub. Asked only once per start.
+    update: Option<Receiver<Option<String>>>,
+    update_asked: bool,
     pub players: Players,
     players_saved: Players,
     /// Players to check on their own, once their game had time to share everything.
@@ -241,6 +258,9 @@ impl App {
             voices: HashMap::new(),
             checks: HashMap::new(),
             revealed: HashSet::new(),
+            history: VecDeque::new(),
+            update: None,
+            update_asked: false,
             players_saved: players.clone(),
             players,
             check_later: Vec::new(),
@@ -561,6 +581,47 @@ impl App {
         self.send("Check all", Command::CheckAll);
     }
 
+    fn sample(&mut self, now: Instant) {
+        if self.history.back().is_some_and(|last| now.duration_since(last.at) < SAMPLE_EVERY) {
+            return;
+        }
+        while self.history.front().is_some_and(|first| now.duration_since(first.at) > HISTORY) {
+            self.history.pop_front();
+        }
+        self.history.push_back(Sample { at: now, fps: self.state.fps, ping: self.state.ping.map(|p| p as f32) });
+    }
+
+    /// The version to get, if there is a newer one.
+    pub fn newer(&self) -> Option<&str> {
+        let s = &self.settings;
+        (s.check_updates && update::is_newer(&s.newest, env!("CARGO_PKG_VERSION"))).then_some(s.newest.as_str())
+    }
+
+    fn poll_update(&mut self) {
+        let now = players::now();
+        let due = now.saturating_sub(self.settings.update_asked) >= UPDATE_EVERY;
+        if self.settings.check_updates && due && !self.update_asked && self.settings_path.is_some() && !cfg!(test) {
+            self.update_asked = true;
+            let wake = self.ctx.clone();
+            self.update = Some(update::ask(move || wake.request_repaint()));
+        }
+        let Some(answer) = self.update.as_ref().and_then(|rx| rx.try_recv().ok()) else { return };
+        self.update = None;
+        // Without a connection there is nothing to say.
+        if let Some(version) = answer {
+            (self.settings.update_asked, self.settings.newest) = (now, version);
+            if let Some(version) = self.newer() {
+                self.notify_here(false, format!("Quiet Loader {version} is out"));
+            }
+        }
+    }
+
+    pub fn open_update_page(&mut self) {
+        if let Err(e) = std::process::Command::new("explorer").arg(update::PAGE).spawn() {
+            self.notify(true, format!("Could not open {}: {e}", update::PAGE));
+        }
+    }
+
     /// Says which saved players are new here, and checks everyone who is.
     fn meet(&mut self, before: &[Player]) {
         let new_id = |p: &&Player| p.user_id.is_some() && !before.iter().any(|b| b.user_id == p.user_id);
@@ -804,6 +865,7 @@ impl App {
                 return;
             }
             self.session = None;
+            self.history.clear();
             self.lost_agent();
             self.add_log(false, "Gorilla Tag closed");
         }
@@ -907,6 +969,7 @@ impl App {
                     self.checking.clear();
                 }
                 let before = std::mem::replace(&mut self.state, state);
+                self.sample(Instant::now());
                 if !self.state.in_room {
                     self.voices.clear();
                 }
@@ -1093,6 +1156,7 @@ impl App {
         self.send_binds();
         self.send_cycle();
         self.poll_checks();
+        self.poll_update();
         if self.tab != Tab::Keybinds || self.listening.as_ref().is_some_and(|(.., since)| since.elapsed() > LISTEN_FOR) {
             self.stop_listening();
         }
@@ -1280,6 +1344,22 @@ mod tests {
         assert!(!app.name_of(&app.state.players[1]).contains("Robert"));
         app.receive(Message::State(State::default()));
         assert!(app.check_later.is_empty() && app.players.rooms[0].names == ["BOB", "EVE"]);
+    }
+
+    #[test]
+    fn graphs_keep_five_minutes() {
+        let mut app = App::new(&egui::Context::default(), false);
+        let start = Instant::now();
+        for quarter in 0..4 * 400 {
+            app.sample(start + Duration::from_millis(250 * quarter));
+        }
+        assert!((300..=302).contains(&app.history.len()), "{}", app.history.len());
+        app.settings = Settings { newest: "99.0.0".into(), ..Default::default() };
+        assert_eq!(app.newer(), Some("99.0.0"));
+        app.settings.check_updates = false;
+        assert_eq!(app.newer(), None);
+        app.settings = Settings { newest: env!("CARGO_PKG_VERSION").into(), ..Default::default() };
+        assert_eq!(app.newer(), None);
     }
 
     #[test]

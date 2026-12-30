@@ -57,7 +57,7 @@ theme under a name, as many as you like.
 
 | Tab | What it does |
 |---|---|
-| Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, and your favorites |
+| Dashboard | FPS, ping, time played, tags, times tagged and top speed since the game started, a graph of FPS and ping for the last 5 minutes, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, and your favorites |
 | Mods | Every module in one place: search, favorites, and what is on, with a button that turns all of them off. The star beside a module, on any tab, makes it a favorite |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps, and your last 20 rooms with who was there and a Rejoin button |
 | Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, race timer with a ghost of your best run, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
@@ -69,7 +69,7 @@ theme under a name, as many as you like.
 | Stealth | Clean Traces and Self Destruct, see below |
 | Misc | Soundboard and music player (to any output device), controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
 | Keybinds | Change the button of anything a module does, for keyboard and mouse and for controllers, and give any module a button that switches it on and off |
-| Settings | Load automatically, remember settings, panic key, streamer mode, configs, themes, sounds, in-game menu, always on top, start minimized, notifications |
+| Settings | Load automatically, remember settings, tell me about new versions, panic key, streamer mode, configs, themes, sounds, in-game menu, always on top, start minimized, notifications |
 | Log | Load and unload, game version, Mono processes, and what happened so far |
 | Computer | On its own at the right: the screen of the computer in the game, and a keyboard that presses its keys |
 
@@ -137,6 +137,11 @@ While web swing and the grappling hook or the checkpoint share a button, web swi
 - **After updating Quiet Loader**, restart the game. Mono keeps the first agent it loaded.
 - **After a game update**, a feature whose game code changed is greyed out with the reason.
 - Antivirus tools may flag the program because it loads code into another process.
+
+## New versions
+
+Once a day Quiet Loader asks GitHub for the number of the latest release, and tells you if it is newer than yours. It sends nothing about you
+and never downloads anything. Settings > Tell me about new versions switches it off.
 
 ## Build
 

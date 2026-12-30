@@ -250,6 +250,19 @@ pub struct State {
     pub master: Master,
     pub computer: Computer,
     pub binds: Vec<Bind>,
+    /// `None` from an older agent.
+    pub session: Option<Session>,
+}
+
+/// What happened since the game started.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    pub seconds: f32,
+    pub tags: u32,
+    pub tagged: u32,
+    /// In meters per second.
+    pub top_speed: f32,
 }
 
 /// A mirror of the in-game computer, for the virtual computer tab.
@@ -390,6 +403,8 @@ mod tests {
         assert!(s.master.blocked.is_none() && s.master.tag_game && !s.master.small);
         assert_eq!(s.master.infected, [4, 7]);
         let bare: Message = serde_json::from_str(r#"{"type":"state"}"#).unwrap();
+        let session: Message = serde_json::from_str(r#"{"type":"state","session":{"seconds":61.5,"tags":3,"tagged":1,"top_speed":7.5}}"#).unwrap();
+        assert!(matches!(session, Message::State(s) if s.session.as_ref().is_some_and(|s| s.tags == 3 && s.top_speed == 7.5)));
         assert!(matches!(bare, Message::State(s) if !s.master.tag_game && s.master.infected.is_empty()));
     }
 

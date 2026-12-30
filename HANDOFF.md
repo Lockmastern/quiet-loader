@@ -112,6 +112,13 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 - Never send test reports about real players. Keep reporting manual: one player and one reason at a time.
 - Ask before moving any files in the game folder.
 
+## Releases
+
+- The update check (`update.rs`) reads the tag of the latest GitHub release, such as `v0.6.0`. Drafts and prereleases do not count.
+- Build a release exe from a fresh clone, so `crates/app/assets/local` is not in it, and with `--remap-path-prefix` for the user folder,
+  because Rust puts source paths in the exe.
+- Session stats are static in the agent and last until the game closes. Tags come from `TagWatch`, which the tag counter uses too.
+
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump); what others see of the dances and the color cycle; race and air drawing buttons in VR; saved players joining and checks on joiners in a real room; the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump); what others see of the dances and the color cycle; race and air drawing buttons in VR; tags and times tagged in the session stats; saved players joining and checks on joiners in a real room; the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.

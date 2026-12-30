@@ -1,12 +1,13 @@
 use super::visuals::{choice, optional_slider};
-use super::widgets::{divider, footnote, row, stats};
-use super::{mods, modules, section};
+use super::widgets::{divider, footnote, row};
+use super::{mods, modules, section, session, settings};
 use crate::app::App;
 use egui::Ui;
 use protocol::{Category, Command};
 
 pub fn show(app: &mut App, ui: &mut Ui) {
-    stats(ui, &[("FPS", format!("{:.0}", app.state.fps))]);
+    settings::update(app, ui);
+    session::show(app, ui);
     ui.add_space(12.0);
     mods::favorites(app, ui);
     section(app, ui, "visuals", "Performance", |app, ui| {

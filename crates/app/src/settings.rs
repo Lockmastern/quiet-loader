@@ -78,6 +78,11 @@ pub struct Settings {
     pub toggles: BTreeMap<String, ToggleBind>,
     /// What the color cycle fades through, up to `MAX_CYCLE`.
     pub cycle: Vec<[f32; 3]>,
+    /// Ask GitHub for a newer version once a day.
+    pub check_updates: bool,
+    /// When it last answered, in seconds since 1970, and with what.
+    pub update_asked: u64,
+    pub newest: String,
     /// Run the mod checks on everyone who joins.
     pub auto_check: bool,
     /// Lets other mod checkers see that you have one.
@@ -133,6 +138,9 @@ impl Default for Settings {
             hands: BTreeMap::new(),
             toggles: BTreeMap::new(),
             cycle: vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            check_updates: true,
+            update_asked: 0,
+            newest: String::new(),
             auto_check: false,
             advertise: false,
             favorites: BTreeSet::new(),

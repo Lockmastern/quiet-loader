@@ -112,48 +112,64 @@ namespace QuietAgent.Modules
         public override void Undo() => On = false;
     }
 
-    public sealed class TagCounter : AdvantageModule
+    /// <summary>Notices whom you tag.</summary>
+    sealed class TagWatch
     {
-        public override string Id => "tag_counter";
-        public override string Name => "Tag counter";
-        public override string About => "Your tags in this room, with a sound for each";
-        public override string Group => "Tagging";
         readonly Dictionary<int, float> touched = new Dictionary<int, float>();
         HashSet<int> tagged = new HashSet<int>();
-        string room;
-        int count;
+        /// <summary>The room at the last look, or null.</summary>
+        public string Room { get; private set; }
 
-        public override void EveryFrame(float value)
+        public void EveryFrame()
         {
             // Set by the game while your hand is on a player you can tag.
             var other = GorillaTagger.Instance != null ? GorillaTagger.Instance.otherPlayer : null;
             if (other != null && !other.IsNull) touched[other.ActorNumber] = Time.unscaledTime;
         }
 
-        public override void Apply(float value)
+        /// <summary>How many you tagged since the last look. Call it a few times a second.</summary>
+        public int Look()
         {
             var network = NetworkSystem.Instance;
             string now = network != null && network.InRoom ? network.RoomName : null;
             var current = new HashSet<int>();
             foreach (var rig in Draw.OtherPlayers())
-                if (Tagged(rig) && rig.Creator != null) current.Add(rig.Creator.ActorNumber);
-            if (now != room) (room, count) = (now, 0);
+                if (rig.setMatIndex > 0 && rig.Creator != null) current.Add(rig.Creator.ActorNumber);
+            int count = 0;
+            if (now != Room) touched.Clear();
             else
                 foreach (int actor in current)
-                {
                     // Tagged since the last look, and by you a moment ago.
-                    if (tagged.Contains(actor) || !touched.TryGetValue(actor, out float at) || Time.unscaledTime - at > 2) continue;
-                    count++;
-                    Chime.Play(1320, 0.3f);
-                }
-            tagged = current;
+                    if (!tagged.Contains(actor) && touched.TryGetValue(actor, out float at) && Time.unscaledTime - at <= 2) count++;
+            (Room, tagged) = (now, current);
+            return count;
+        }
+    }
+
+    public sealed class TagCounter : AdvantageModule
+    {
+        public override string Id => "tag_counter";
+        public override string Name => "Tag counter";
+        public override string About => "Your tags in this room, with a sound for each";
+        public override string Group => "Tagging";
+        TagWatch watch = new TagWatch();
+        string room;
+        int count;
+
+        public override void EveryFrame(float value) => watch.EveryFrame();
+
+        public override void Apply(float value)
+        {
+            int more = watch.Look();
+            if (watch.Room != room) (room, count) = (watch.Room, 0);
+            count += more;
+            for (int i = 0; i < more; i++) Chime.Play(1320, 0.3f);
             Hud.Line("d", room == null ? null : $"Tags: {count}");
         }
 
         public override void Undo()
         {
-            touched.Clear();
-            tagged.Clear();
+            watch = new TagWatch();
             (room, count) = (null, 0);
             Hud.Line("d", null);
         }

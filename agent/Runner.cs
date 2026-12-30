@@ -46,7 +46,7 @@ namespace QuietAgent
             void SendNow(JObject message) { if (pipes.Connected) Send(message); }
             menu = new Menu(SendNow);
             features = new Feature[]
-                { new Dashboard(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), new Master(), new Checker(SendNow), new Computer(), new Keybinds(SendNow), modules, new Notifications(), menu };
+                { new Dashboard(), new Session(), visuals, new Sky(), new Room(), comfort, new Voices(SendNow), new Reporting(), new Master(), new Checker(SendNow), new Computer(), new Keybinds(SendNow), modules, new Notifications(), menu };
             foreach (var feature in features) Guard(feature, feature.Probe);
             pipes = new Pipes();
         }

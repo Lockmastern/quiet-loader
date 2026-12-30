@@ -32,9 +32,9 @@ const PICTURES: [&[u8]; 5] = [
 ];
 const FUR: usize = 0;
 const FACE: usize = 1;
-const QUEST: usize = 2;
+const HEADSET: usize = 2;
 const STEAM: usize = 3;
-const META: usize = 4;
+const META_LOGO: usize = 4;
 
 /// Space for a head, and for the widest logo so names line up.
 const HEAD_SPACE: Vec2 = vec2(28.0, 28.0);
@@ -74,9 +74,9 @@ pub fn monke(ui: &mut Ui, color: Option<[u8; 3]>) {
 
 pub fn platform(ui: &mut Ui, platform: Platform, guess: bool) {
     let (name, logo) = match platform {
-        Platform::Quest => ("Quest", Some(QUEST)),
+        Platform::Quest => ("Quest", Some(META_LOGO)),
         Platform::Steam => ("SteamVR", Some(STEAM)),
-        Platform::MetaPc => ("MetaVR (PC)", Some(META)),
+        Platform::MetaPc => ("MetaVR (PC)", Some(HEADSET)),
         Platform::Unknown => ("Platform not known", None),
     };
     let probably = if guess && logo.is_some() { "Probably " } else { "" };

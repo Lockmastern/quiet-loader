@@ -22,6 +22,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 fn general(app: &mut App, ui: &mut Ui) {
+    update(app, ui);
     let s = &mut app.settings;
     caption(ui, "Starting");
     card(ui, |ui| {
@@ -30,6 +31,9 @@ fn general(app: &mut App, ui: &mut Ui) {
         divider(ui);
         let about = "Every tab. Applied again whenever I connect";
         row(ui, "Remember these settings", about, |ui| toggle(ui, &mut s.reapply, "Remember these settings"));
+        divider(ui);
+        let about = "Asks GitHub once a day. Sends nothing about you and downloads nothing";
+        row(ui, "Tell me about new versions", about, |ui| toggle(ui, &mut s.check_updates, "Tell me about new versions"));
     });
     ui.add_space(12.0);
     caption(ui, "Privacy");
@@ -40,6 +44,18 @@ fn general(app: &mut App, ui: &mut Ui) {
         let about = "Hides player names and room codes in this window, the in-game menu and notifications";
         row(ui, "Streamer mode", about, |ui| toggle(ui, &mut s.streamer, "Streamer mode"));
     });
+}
+
+/// Says that there is a newer version. Draws nothing otherwise.
+pub fn update(app: &mut App, ui: &mut Ui) {
+    let Some(version) = app.newer() else { return };
+    let title = format!("Quiet Loader {version} is out");
+    let about = format!("You have {}. Get it on GitHub", env!("CARGO_PKG_VERSION"));
+    let open = card(ui, |ui| row(ui, &title, &about, |ui| button(ui, true, "Open page").clicked()));
+    ui.add_space(12.0);
+    if open {
+        app.open_update_page();
+    }
 }
 
 fn menu(app: &mut App, ui: &mut Ui) {
