@@ -10,6 +10,8 @@ pub const MAX_ROOMS: usize = 20;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Players {
+    /// Your own ID and name, as last seen in a room.
+    pub me: Option<(String, String)>,
     /// By the player's ID, which stays the same when the name changes.
     pub notes: BTreeMap<String, Note>,
     /// The newest first.
@@ -106,6 +108,12 @@ impl Players {
         }
     }
 
+    /// Adds someone who may not be here.
+    pub fn befriend(&mut self, id: &str, name: &str) {
+        let note = self.notes.entry(id.to_owned()).or_insert_with(|| Note { name: name.to_owned(), ..Default::default() });
+        note.friend = true;
+    }
+
     /// Time spent in the same room with people the user saved, and nobody else.
     fn count_time(&mut self, state: &State, now: u64) {
         for (id, note) in &mut self.notes {
@@ -127,6 +135,10 @@ impl Players {
         self.count_time(state, now);
         if !state.in_room || state.room.is_empty() {
             return;
+        }
+        let me = state.players.iter().find(|p| p.local && !p.name.is_empty());
+        if let Some(me) = me.and_then(|p| Some((p.user_id.clone().filter(|id| !id.is_empty())?, p.name.clone()))) {
+            self.me = Some(me);
         }
         if joined || self.rooms.is_empty() {
             // One line per room, with everyone met there.

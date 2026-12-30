@@ -1,8 +1,9 @@
 //! The Friends page of the Info tab: people the user added, and what was seen while in a room with them.
 use super::session::played;
 use super::theme::*;
-use super::widgets::{self, caption, card, delete_button, divider, empty, field_edge, footnote, row, toggle};
-use crate::app::App;
+use super::widgets::{self, button, caption, card, delete_button, divider, empty, field_edge, footnote, primary_button, row, toggle, warning};
+use crate::app::{App, Status};
+use crate::friends::{self, Found};
 use crate::players::{ago, now, Note};
 use egui::{vec2, Margin, RichText, TextEdit, Ui};
 use protocol::Player;
@@ -35,6 +36,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     footnote(ui, "Only what you saw while you were in the same room. The menu cannot see where friends are otherwise. This stays on your computer.");
     ui.add_space(12.0);
+    add(app, ui);
+    ui.add_space(12.0);
     caption(ui, "Options");
     card(ui, |ui| {
         let about = "For ESP, distance, lines, trails, the radar and names. Taggers stay orange. Only you see it";
@@ -48,6 +51,99 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let about = "The switch beside a friend is for coming in";
         row(ui, "Tell me when friends leave the room", about, |ui| toggle(ui, &mut app.settings.tell_left, "Tell me when friends leave the room"));
     });
+}
+
+/// Codes and invites to send and to enter, and the file with IDs.
+fn add(app: &mut App, ui: &mut Ui) {
+    caption(ui, "Add and invite");
+    let (code, invite) = (app.friend_code(false), app.friend_code(true));
+    let (mut copy, mut read, mut join, mut new) = (None, false, None, None);
+    card(ui, |ui| {
+        let about = if code.is_some() { "Send it to a friend. An invite also has the room you are in" } else { "Go into a room once, so the menu learns your ID" };
+        row(ui, "Your friend code", about, |ui| {
+            if button(ui, invite.is_some(), "Copy invite").clicked() {
+                copy = invite.clone().map(|c| (c, "Invite copied"));
+            }
+            if button(ui, code.is_some(), "Copy code").clicked() {
+                copy = code.clone().map(|c| (c, "Friend code copied"));
+            }
+        });
+        divider(ui);
+        row(ui, "Code from a friend", "A friend code or an invite", |ui| field(ui, &mut app.code_input, "Paste it here", 230.0, 300));
+        if !app.code_input.trim().is_empty() {
+            match friends::read(&app.code_input) {
+                Err(e) => warning(ui, e),
+                Ok(found) if app.is_me(&found.id) => warning(ui, "This is your own code"),
+                Ok(found) => (join, new) = entered(app, ui, found),
+            }
+        }
+        divider(ui);
+        row(ui, "From your ID file", "Pick friends from player-ids.txt in Documents", |ui| read = button(ui, true, "Choose").clicked());
+        import(app, ui);
+    });
+    footnote(ui, "Whoever has your code can recognize you in a room, also under another name. Only join rooms from people you know.");
+    if let Some((text, done)) = copy {
+        ui.ctx().copy_text(text);
+        app.notify(false, done);
+    }
+    if read {
+        app.read_ids();
+    }
+    if let Some(found) = new {
+        app.players.befriend(&found.id, &found.name);
+        app.notify(false, format!("{} is a friend now", shown(&found)));
+        if found.room.is_none() {
+            app.code_input.clear();
+        }
+    }
+    if let Some(room) = join {
+        app.code_input.clear();
+        app.join_room(room);
+    }
+}
+
+/// Who a code is from, before anything happens. Returns the room to join and the friend to add.
+fn entered(app: &App, ui: &mut Ui, found: Found) -> (Option<String>, Option<Found>) {
+    let (mut join, mut new) = (false, false);
+    let friend = app.players.notes.get(&found.id).is_some_and(|n| n.friend);
+    let about = found.room.as_ref().map(|room| format!(", invites you to {room}")).unwrap_or_default();
+    row(ui, shown(&found), &format!("ID {}{about}", found.id), |ui| {
+        if found.room.is_some() {
+            join = primary_button(ui, app.status() == Status::Connected && app.joining().is_none(), "Join").clicked();
+        }
+        new = button(ui, !friend, if friend { "Friend" } else { "Add friend" }).clicked();
+    });
+    (found.room.clone().filter(|_| join), new.then_some(found))
+}
+
+fn shown(found: &Found) -> &str {
+    if found.name.is_empty() { "No name" } else { &found.name }
+}
+
+/// The players from the file, once it was read.
+fn import(app: &mut App, ui: &mut Ui) {
+    if app.import.is_empty() {
+        return;
+    }
+    for (found, on) in &mut app.import {
+        divider(ui);
+        ui.push_id(&found.id, |ui| row(ui, shown(found), &format!("ID {}", found.id), |ui| toggle(ui, on, shown(found))));
+    }
+    divider(ui);
+    let picked = app.import.iter().filter(|(_, on)| *on).count();
+    let (mut add, mut cancel) = (false, false);
+    row(ui, &format!("{picked} picked"), "", |ui| {
+        cancel = button(ui, true, "Cancel").clicked();
+        add = primary_button(ui, picked > 0, "Add friends").clicked();
+    });
+    if add {
+        for (found, _) in app.import.iter().filter(|(_, on)| *on) {
+            app.players.befriend(&found.id, &found.name);
+        }
+    }
+    if add || cancel {
+        app.import.clear();
+    }
 }
 
 fn people(app: &mut App, ui: &mut Ui, title: &str, ids: &[String], nobody: &str) {

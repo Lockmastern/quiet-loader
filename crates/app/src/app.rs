@@ -6,6 +6,7 @@ use crate::ipc::{Event, Session};
 use crate::players::{self, Players};
 use crate::remove;
 use crate::settings::{self, Config, Settings};
+use crate::friends::{self, Found};
 use crate::{ui, update};
 use injector::process::Scan;
 use protocol::{Friend, Command, Envelope, Finding, Hello, Message, NoticeKind, Player, Signature, State, Weather, PROTOCOL_VERSION};
@@ -195,6 +196,10 @@ pub struct App {
     pub mods_page: usize,
     pub settings_page: usize,
     pub info_page: usize,
+    /// A friend code or an invite being entered.
+    pub code_input: String,
+    /// Players from the file, and which of them to add.
+    pub import: Vec<(Found, bool)>,
     /// The button being chosen on the Keybinds tab, whether it is on a controller, and since when.
     pub listening: Option<(Binding, bool, Instant)>,
     binds_sent: Option<Command>,
@@ -281,6 +286,8 @@ impl App {
             mods_page: 0,
             settings_page: 0,
             info_page: 0,
+            code_input: String::new(),
+            import: Vec::new(),
             listening: None,
             binds_sent: None,
             cycle_sent: None,
@@ -759,8 +766,8 @@ impl App {
             self.notify(true, "Could not find your Documents folder");
             return;
         };
-        let dir = documents.join("Quiet Loader");
-        let path = dir.join("player-ids.txt");
+        let dir = documents.join(IDS.0);
+        let path = dir.join(IDS.1);
         let text = id_list(&self.state.players);
         match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, text)) {
             Ok(()) => {
@@ -770,6 +777,44 @@ impl App {
             }
             Err(e) => self.notify(true, format!("Could not write the IDs: {e}")),
         }
+    }
+
+    /// Reads that file again, to pick friends from it.
+    pub fn read_ids(&mut self) {
+        let Some(path) = documents().map(|d| d.join(IDS.0).join(IDS.1)) else {
+            self.notify(true, "Could not find your Documents folder");
+            return;
+        };
+        match std::fs::read(&path) {
+            Ok(text) => self.offer(friends::read_list(&String::from_utf8_lossy(&text))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.notify(true, "There is no player-ids.txt yet. Info > Players > Get all IDs makes one.");
+            }
+            Err(e) => self.notify(true, format!("Could not read {}: {e}", path.display())),
+        }
+    }
+
+    /// Nobody is picked at first, and neither you nor your friends are in the list.
+    fn offer(&mut self, mut found: Vec<Found>) {
+        found.retain(|f| !self.is_me(&f.id) && !self.players.notes.get(&f.id).is_some_and(|n| n.friend));
+        if found.is_empty() {
+            self.notify(false, "There is nobody new in player-ids.txt");
+        }
+        self.import = found.into_iter().map(|f| (f, false)).collect();
+    }
+
+    pub fn is_me(&self, id: &str) -> bool {
+        self.players.me.as_ref().is_some_and(|(me, _)| me == id)
+    }
+
+    /// Your friend code, or an invite to this room. `None` while your ID or the room is not known.
+    pub fn friend_code(&self, invite: bool) -> Option<String> {
+        let (id, name) = self.players.me.as_ref()?;
+        let room = protocol::normalize_room_code(&self.state.room).ok().filter(|_| self.state.in_room);
+        if invite && room.is_none() {
+            return None;
+        }
+        Some(friends::write(id, name, room.as_deref().filter(|_| invite)))
     }
 
     pub fn joining(&self) -> Option<&str> {
@@ -846,6 +891,8 @@ impl App {
         self.players_saved = Players::default();
         self.check_list = CheckList::default();
         self.room_input.clear();
+        self.code_input.clear();
+        self.import.clear();
         self.log.clear();
         match self.settings_path.as_deref().map(|path| (path, settings::clean(path))) {
             Some((path, Err(e))) => {
@@ -1213,6 +1260,9 @@ impl App {
     }
 }
 
+/// The folder in Documents and the file for player IDs.
+const IDS: (&str, &str) = ("Quiet Loader", "player-ids.txt");
+
 /// The slot in `Settings::sound_files` that the game plays. The others are played here.
 const NOTICE_SOUND: usize = 3;
 /// About ten seconds in CD quality.
@@ -1400,6 +1450,23 @@ mod tests {
         assert!(!app.name_of(&app.state.players[1]).contains("Robert"));
         app.receive(Message::State(State::default()));
         assert!(app.check_later.is_empty() && app.players.rooms[0].names == ["BOB", "EVE"]);
+    }
+
+    #[test]
+    fn codes_and_import() {
+        let mut app = App::new(&egui::Context::default(), false);
+        (app.settings, app.settings_path, app.players) = (Settings::default(), None, Players::default());
+        assert_eq!(app.friend_code(false), None, "your ID is not known yet");
+        let player = |actor, name: &str, id: &str, local| Player { actor, name: name.into(), user_id: Some(id.into()), local, ..Default::default() };
+        let players = vec![player(1, "ME", "A1", true), player(2, "SAM", "B2", false), player(3, "BO", "C3", false)];
+        let list = id_list(&players);
+        app.receive(Message::State(State { in_room: true, room: "ROOM1".into(), players, ..Default::default() }));
+        assert_eq!(app.friend_code(true).as_deref(), Some("QL1;A1;ME;ROOM1"));
+        app.receive(Message::State(State::default()));
+        assert_eq!((app.friend_code(false).as_deref(), app.friend_code(true)), (Some("QL1;A1;ME"), None));
+        app.players.befriend("C3", "BO");
+        app.offer(friends::read_list(&list));
+        assert_eq!(app.import.iter().map(|(f, on)| (f.name.as_str(), *on)).collect::<Vec<_>>(), [("SAM", false)]);
     }
 
     #[test]

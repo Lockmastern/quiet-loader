@@ -6,6 +6,7 @@ compile_error!("build glass with --no-default-features");
 
 #[cfg(feature = "glass")]
 pub mod glass;
+mod friends;
 mod hotkey;
 pub mod ipc;
 pub mod players;

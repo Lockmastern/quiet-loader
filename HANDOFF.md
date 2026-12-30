@@ -112,6 +112,16 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 - Never send test reports about real players. Keep reporting manual: one player and one reason at a time.
 - Ask before moving any files in the game folder.
 
+## Friends
+
+- `Note.friend` in `players.rs`; players saved before 0.7.0 are in the same list without it. Times change at most once a minute, so
+  `players.json` is not written with every report.
+- The app sends IDs and nicknames with `set_friends`. `Friends.Is` in the agent looks each player up once per room.
+- `friends.rs` reads codes, invites and the ID file. Their text comes from outside: keep the limits there.
+- On purpose there is no search for a player, no list of the rooms someone was in and no automatic adding, because that would help people
+  follow players who never agreed. The game's own friends server (`FriendBackendController`) has status and rooms with privacy settings,
+  if that is ever wanted.
+
 ## Releases
 
 - The update check (`update.rs`) reads the tag of the latest GitHub release, such as `v0.6.0`. Drafts and prereleases do not count.
@@ -121,4 +131,4 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump); what others see of the dances and the color cycle; race and air drawing buttons in VR; tags and times tagged in the session stats; saved players joining and checks on joiners in a real room; the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump); what others see of the dances and the color cycle; race and air drawing buttons in VR; tags and times tagged in the session stats; friends in a real room (stars, alerts, colors, `*` names, time together, joining by invite); checks on joiners in a real room; the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.

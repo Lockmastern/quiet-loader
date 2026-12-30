@@ -121,7 +121,7 @@ While web swing and the grappling hook or the checkpoint share a button, web swi
   do not show themselves, and a finding is not proof.
   Others cannot see that you have it, unless you switch that on in the Info tab. **Your own list**, `%APPDATA%\QuietLoader\checks.txt`,
   adds labels to look for or ignores built-in ones. Info > Edit opens it and it explains itself.
-- **Saved players and last rooms** are in `%APPDATA%\QuietLoader\players.json` and never leave your computer. Clean Traces deletes them.
+- **Friends, saved players and last rooms** are in `%APPDATA%\QuietLoader\players.json` and never leave your computer. Clean Traces deletes them.
 - **The soundboard and music player** play on your computer, through the output device you pick on Misc > Audio. Point it at a
   virtual audio cable set as the game's microphone to let friends hear it; otherwise only you do.
 - **Dances** move the arms of your gorilla, and the game sends those to the others in the room. **Color cycle** reaches others only
@@ -137,6 +137,18 @@ While web swing and the grappling hook or the checkpoint share a button, web swi
 - **After updating Quiet Loader**, restart the game. Mono keeps the first agent it loaded.
 - **After a game update**, a feature whose game code changed is greyed out with the reason.
 - Antivirus tools may flag the program because it loads code into another process.
+
+## Friends
+
+- **Add:** click the star beside a player on the Room or Info tab, paste a friend code, or pick people from `player-ids.txt`. A friend is
+  known by the player ID, so a new name does not matter.
+- **Info > Friends** shows who is in your room, when you last met the others and how long you played together. You can give each a
+  nickname and a note, and be told when they come in.
+- **In the game**, friends have a color of their own in ESP, distance, lines, trails, the radar and names, where they also get a `*`.
+- **Invites:** Copy invite makes a short text with your ID, name and room. Your friend pastes it and presses Join.
+
+Quiet Loader cannot see where friends are when you are not in the same room. It does not look for people and keeps no list of
+the rooms they were in.
 
 ## New versions
 
