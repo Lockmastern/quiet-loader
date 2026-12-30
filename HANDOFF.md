@@ -82,6 +82,8 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 - `Features/Computer.cs` mirrors `GorillaComputer.screenText` and `functionSelectText`, and calls `PressButton`. The game has no comma, period, left or right key.
 - `GorillaComputer.UpdateColor` only remembers the numbers. Changing the color takes the prefs, `GorillaTagger.UpdateColor` and `RPC_InitializeNoobMaterial`, as in the game's `GrabbingColorPicker`.
 - The game poses the local rig in `VRRig.PostTick`, not `LateUpdate`. Ghost monke takes the rig off `TickSystem<object>`.
+- Dances call `VRRig.PostTick` themselves, then move `rigTarget` of the hands, which the arms follow and `SerializeWriteShared` sends. On a monitor, look at them with ghost monke on and fly backwards.
+- `RPC_InitializeNoobMaterial` counts only near the computer or a wardrobe, so color cycle sends it only there.
 - A notification sound is one line of about 180 KB, so `Pipes.MaxLine` is 1 MB.
 
 ## Notifications
@@ -112,4 +114,4 @@ Freeze uses the game's `FrozenTime` status effect, which self-clears after `free
 
 ## Never tested
 
-The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump, griddy); the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.
+The leaderboard with real players (voice level, platform, microphone, mute, volume, report delivery); tagging real players; tag counter, who is talking and focus voice; pulling, swinging, gliding and stick presses in VR; long arms, the ray and the battery warning in VR; corner resizing by hand; injection into the Meta copy. Master (tag/infect/cure, new round, freeze everyone, players-needed and cooldown, time and weather as host) was never tried against real players or a real subscription; long arms returning to normal with both hands on the head; the Fun modules (punch launch, rocket jump); what others see of the dances and the color cycle; race and air drawing buttons in VR; saved players joining and checks on joiners in a real room; the soundboard and music player out of a chosen device into the game through a virtual audio cable. All of 0.5.0 in the running game: tag gun, tag everyone, ghost monke, color, the mod check, player IDs, the computer tab and the notification sound.

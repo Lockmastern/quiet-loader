@@ -1,6 +1,5 @@
 using System.Reflection;
 using System;
-using System.Linq;
 using GorillaLocomotion;
 using UnityEngine;
 
@@ -106,54 +105,6 @@ namespace QuietAgent.Modules
         }
     }
 
-    public sealed class Griddy : FunModule
-    {
-        public override string Id => "griddy";
-        public override string Name => "Griddy";
-        public override string About => "Your gorilla busts out the griddy. You see it best";
-        public override string Group => "Showing off";
-
-        VRRig owner;
-        readonly Transform[] arms = new Transform[2];
-        readonly Quaternion[] rest = new Quaternion[2];
-        float phase;
-
-        void Find()
-        {
-            var rig = GorillaTagger.Instance != null ? GorillaTagger.Instance.offlineVRRig : null;
-            if (rig == null || rig == owner || rig.mainSkin == null) return;
-            owner = rig;
-            Transform Bone(string tail) => rig.mainSkin.bones.FirstOrDefault(b =>
-                b != null && b.name.IndexOf("forearm", StringComparison.OrdinalIgnoreCase) >= 0
-                && b.name.EndsWith(tail, StringComparison.OrdinalIgnoreCase));
-            arms[0] = Bone("L");
-            arms[1] = Bone("R");
-            for (int i = 0; i < 2; i++) if (arms[i] != null) rest[i] = arms[i].localRotation;
-        }
-
-        public override void EveryFrame(float value)
-        {
-            Find();
-            phase += Time.deltaTime * 9;
-            float swing = Mathf.Sin(phase) * 35;
-            for (int i = 0; i < 2; i++)
-            {
-                if (arms[i] == null) continue;
-                // The two arms swing opposite each other, as in the dance.
-                float angle = i == 0 ? swing : -swing;
-                arms[i].localRotation = rest[i] * Quaternion.Euler(angle, 0, 0);
-            }
-        }
-
-        public override void Undo()
-        {
-            for (int i = 0; i < 2; i++) if (arms[i] != null) arms[i].localRotation = rest[i];
-            owner = null;
-            arms[0] = arms[1] = null;
-            phase = 0;
-        }
-    }
-
     /// <summary>
     /// Holds your gorilla where it was for everyone else, while you keep moving. The game poses your
     /// rig in VRRig.PostTick and sends that pose to others, so this takes the rig off that list.
@@ -172,11 +123,23 @@ namespace QuietAgent.Modules
         Vector3 position;
         Quaternion rotation;
 
-        public override void Probe()
+        public static bool On { get; private set; }
+
+        public override void Probe() => Find();
+
+        internal static void Find()
         {
+            if (add != null && remove != null) return;
             var ticks = typeof(VRRig).Assembly.GetType("TickSystem`1", true).MakeGenericType(typeof(object));
             add = ticks.GetMethod("AddPostTickCallback", Static) ?? throw new MissingMethodException("TickSystem", "AddPostTickCallback");
             remove = ticks.GetMethod("RemovePostTickCallback", Static) ?? throw new MissingMethodException("TickSystem", "RemovePostTickCallback");
+        }
+
+        /// <summary>Whether the game poses your gorilla itself.</summary>
+        internal static void Pose(VRRig rig, bool on)
+        {
+            // A disabled rig puts itself back on the list when the game enables it.
+            if (!on || rig.isActiveAndEnabled) (on ? add : remove).Invoke(null, new object[] { rig });
         }
 
         public override void EveryLateFrame(float value)
@@ -188,7 +151,8 @@ namespace QuietAgent.Modules
                 rig = current;
                 position = rig.transform.position;
                 rotation = rig.transform.rotation;
-                remove.Invoke(null, new object[] { rig });
+                On = true;
+                Pose(rig, false);
             }
             // In case the rig hangs under something that moves with you.
             rig.transform.SetPositionAndRotation(position, rotation);
@@ -196,8 +160,8 @@ namespace QuietAgent.Modules
 
         public override void Undo()
         {
-            // A disabled rig puts itself back on the list when the game enables it.
-            if (rig != null && rig.isActiveAndEnabled) add.Invoke(null, new object[] { rig });
+            On = false;
+            if (rig != null && !Dance.On) Pose(rig, true);
             rig = null;
         }
     }

@@ -30,7 +30,7 @@ namespace QuietAgent
                 new Fly(), new FlyThroughWalls(), new Swim(),
                 new WebSwing(), new Glide(), new AirControl(), new AirBrake(),
                 new Jetpack(), new Dash(), new Grapple(), new Checkpoint(), new Rewind(),
-                new Platforms(), new WallWalk(), new SurfaceGrip(), new LongArms(), new NoTagFreeze(),
+                new Platforms(), new WallWalk(), new Race(), new SurfaceGrip(), new LongArms(), new NoTagFreeze(),
                 new NoFog(), new NoParticles(), new BlackAndWhite(), new ColorFilter(),
                 new Esp(), new EspDistance(), new Tracers(), new PlayerTrails(), new Radar(), new EspColors(),
                 new NameTags(), new NameDetails(), new HideCosmetics(),
@@ -42,7 +42,7 @@ namespace QuietAgent
                 new Vibration(), new MusicVolume(), new BreakReminder(), new LagWarning(), new BatteryWarning(), new Coordinates(),
                 new MuteEveryone(comfort), new JoinNotices(), new TagNotices(), new HostNotices(),
                 new VoiceLimiter(comfort), new NearbyVoices(comfort), new FocusVoice(comfort), new WhoTalks(), new HandTaps(),
-                new Punch(), new RocketJump(), new Griddy(), new GhostMonke());
+                new Punch(), new RocketJump(), new GhostMonke(), new Dance(), new ColorCycle(), new AirDrawing());
             void SendNow(JObject message) { if (pipes.Connected) Send(message); }
             menu = new Menu(SendNow);
             features = new Feature[]

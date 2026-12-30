@@ -60,12 +60,12 @@ theme under a name, as many as you like.
 | Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, and your favorites |
 | Mods | Every module in one place: search, favorites, and what is on, with a button that turns all of them off. The star beside a module, on any tab, makes it a favorite |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps, and your last 20 rooms with who was there and a Rejoin button |
-| Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
+| Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, race timer with a ghost of your best run, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
 | Info | Every player with their color. Get ID shows and copies a player's ID, Get all IDs writes them to `Documents\Quiet Loader\player-ids.txt`, Check and Check all look for signs of mods. Save a player to give them a nickname and a note, and get a notification when they are in your room. Checks can also run on their own for everyone who joins |
 | Visual | Your gorilla's color, time of day, weather, no fog, no particles, black and white, color filter, names above players, name details, hide cosmetics, ESP (box, skeleton, chams or hitbox), distance, lines to players, player trails, radar, ESP colors, crosshair, readout (FPS, ping, speed, clock), hand trails, landing marker, speed lines |
 | Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance, tag gun |
 | Master | Host of a room only: make a player "it" or infect/cure them, new round, tag everyone (private rooms only), freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
-| Fun | Punch launch, rocket jump, griddy, ghost monke |
+| Fun | Punch launch, rocket jump, ghost monke, dances (griddy, wave, T-pose, spin), color cycle, air drawing |
 | Stealth | Clean Traces and Self Destruct, see below |
 | Misc | Soundboard and music player (to any output device), controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
 | Keybinds | Change the button of anything a module does, for keyboard and mouse and for controllers, and give any module a button that switches it on and off |
@@ -100,6 +100,8 @@ codes in the window, the in-game menu and notifications. Both only change what i
 | Wall walk | Hold left grip | Hold G |
 | Platforms | Hold either grip | |
 | Checkpoint | Hold left trigger to save, tap to return | R saves, T returns |
+| Race timer | X sets the start, B the finish | K sets the start, L the finish |
+| Air drawing | Hold right trigger, B undoes | Hold C, Z undoes, X clears |
 
 These are the buttons at first. **Keybinds** changes each of them, and gives any module a button that switches it on and
 off, back to the value it had last. The tab says so when two things that are on share a button. Y, F8 and Esc cannot be chosen.
@@ -122,6 +124,9 @@ While web swing and the grappling hook or the checkpoint share a button, web swi
 - **Saved players and last rooms** are in `%APPDATA%\QuietLoader\players.json` and never leave your computer. Clean Traces deletes them.
 - **The soundboard and music player** play on your computer, through the output device you pick on Misc > Audio. Point it at a
   virtual audio cable set as the game's microphone to let friends hear it; otherwise only you do.
+- **Dances** move the arms of your gorilla, and the game sends those to the others in the room. **Color cycle** reaches others only
+  while you are near the computer or a wardrobe, at most every 2 seconds, and never changes your saved color. **Race timer** and
+  **air drawing** are only for you.
 - **Mute and volume** change only what you hear, until you leave the room.
 - **Reports** go to the game's moderators from your account, like the in-game board. They cannot
   be taken back, and each reason can be sent once per player per room.

@@ -1,6 +1,7 @@
-use super::widgets::{divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
+use super::widgets::{button, divider, drop_down, drop_down_edge, footnote, row, segmented, slider, toggle, warning};
 use super::{modules, player, section};
 use crate::app::App;
+use crate::settings::MAX_CYCLE;
 use egui::{vec2, Align, ComboBox, Layout, Response, Ui};
 use protocol::{Category, Command, Weather};
 
@@ -75,11 +76,36 @@ fn color_section(app: &mut App, ui: &mut Ui) {
             }
             player::monke(ui, Some(color.map(shade)));
         });
+        divider(ui);
+        cycle_colors(app, ui, color);
         if done {
             app.set_color(color);
         }
     });
     footnote(ui, "The game remembers it. Others see a change right away only while you are near the computer or a wardrobe, and otherwise in the next room.");
+}
+
+/// What the color cycle fades through.
+fn cycle_colors(app: &mut App, ui: &mut Ui, now: [f32; 3]) {
+    let colors = &mut app.settings.cycle;
+    let about = "For the module on the Fun tab. Click one to replace it with the color above";
+    row(ui, "Color cycle", about, |ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        // Controls are placed from the right.
+        if button(ui, colors.len() < MAX_CYCLE, "Add").clicked() {
+            colors.push(now);
+        }
+        if button(ui, colors.len() > 2, "×").on_hover_text("Remove the last one").clicked() {
+            colors.pop();
+        }
+        for color in colors.iter_mut().rev() {
+            let [r, g, b] = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+            let swatch = egui::Button::new("").fill(egui::Color32::from_rgb(r, g, b)).min_size(vec2(24.0, 22.0));
+            if ui.add(swatch).clicked() {
+                *color = now;
+            }
+        }
+    });
 }
 
 /// A switch and a slider that works while the switch is on. Returns whether the edit is finished.

@@ -76,6 +76,8 @@ pub struct Settings {
     pub hands: BTreeMap<String, String>,
     /// Buttons that switch a module on and off.
     pub toggles: BTreeMap<String, ToggleBind>,
+    /// What the color cycle fades through, up to `MAX_CYCLE`.
+    pub cycle: Vec<[f32; 3]>,
     /// Run the mod checks on everyone who joins.
     pub auto_check: bool,
     /// Lets other mod checkers see that you have one.
@@ -130,6 +132,7 @@ impl Default for Settings {
             keys: BTreeMap::new(),
             hands: BTreeMap::new(),
             toggles: BTreeMap::new(),
+            cycle: vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             auto_check: false,
             advertise: false,
             favorites: BTreeSet::new(),
@@ -225,6 +228,7 @@ impl Settings {
     }
 }
 
+pub const MAX_CYCLE: usize = 4;
 const FOLDER: &str = "QuietLoader";
 
 pub fn default_path() -> Option<PathBuf> {
@@ -241,6 +245,19 @@ pub fn load(path: &Path) -> Settings {
     // Up to 0.1.5, ESP was only boxes. They are the first type now.
     if settings.modules.remove("player_boxes").is_some() {
         settings.modules.entry("esp".into()).or_insert(0.0);
+    }
+    // Up to 0.5.2, the griddy stood alone. It is the first dance now.
+    let configs = settings.configs.iter_mut().map(|c| &mut c.modules);
+    for values in configs.chain([&mut settings.modules, &mut settings.last_values]) {
+        if values.remove("griddy").is_some() {
+            values.entry("dance".into()).or_insert(0.0);
+        }
+    }
+    if settings.favorites.remove("griddy") {
+        settings.favorites.insert("dance".into());
+    }
+    if let Some(toggle) = settings.toggles.remove("griddy") {
+        settings.toggles.entry("dance".into()).or_insert(toggle);
     }
     // 0.2.0 had three presets without names, and one volume for notifications.
     for (i, preset) in std::mem::take(&mut settings.presets).into_iter().enumerate() {
@@ -298,6 +315,11 @@ mod tests {
         assert_eq!(load(&path), old, "converted once");
         std::fs::write(&path, r#"{"modules":{"player_boxes":1.0}}"#).unwrap();
         assert_eq!(load(&path).modules, [("esp".to_string(), 0.0)].into());
+        let griddy = r#"{"modules":{"griddy":1.0},"favorites":["griddy"],"toggles":{"griddy":{"key":"H"}},"configs":[{"name":"A","modules":{"griddy":1.0}}]}"#;
+        std::fs::write(&path, griddy).unwrap();
+        let old = load(&path);
+        assert_eq!((old.modules.get("dance"), old.configs[0].modules.get("dance")), (Some(&0.0), Some(&0.0)));
+        assert!(old.favorites.contains("dance") && old.toggles["dance"].key == "H" && !old.modules.contains_key("griddy"));
         std::fs::write(&path, "{broken").unwrap();
         assert_eq!(load(&path), Settings::default());
         assert!(dir.join("settings.json.bad").exists());

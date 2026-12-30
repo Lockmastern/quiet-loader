@@ -13,7 +13,7 @@ using InputDevices = UnityEngine.XR.InputDevices;
 namespace QuietAgent.Modules
 {
     /// <summary>Everything a module can ask for, on the controllers and on a monitor.</summary>
-    public enum Button { Fly, Jetpack, Dash, WallWalk, Grapple, Save, Return, LeftPlatform, RightPlatform, Pull, SwingLeft, SwingRight, Glide, Brake, Rewind }
+    public enum Button { Fly, Jetpack, Dash, WallWalk, Grapple, Save, Return, LeftPlatform, RightPlatform, Pull, SwingLeft, SwingRight, Glide, Brake, Rewind, RaceStart, RaceFinish, Draw, DrawUndo, DrawClear }
 
     /// <summary>
     /// The controller buttons in VR, keys and the mouse on a monitor, as set on the Keybinds tab. Modules get nothing while
@@ -118,6 +118,11 @@ namespace QuietAgent.Modules
             new Use(Button.Glide, "glide", "Glide", "LeftShift", ""),
             new Use(Button.Brake, "air_brake", "Air brake", "B", "Left stick"),
             new Use(Button.Rewind, "rewind", "Rewind", "V", "Right stick"),
+            new Use(Button.RaceStart, "race", "Race: set the start", "K", "X"),
+            new Use(Button.RaceFinish, "race", "Race: set the finish", "L", "B"),
+            new Use(Button.Draw, "air_drawing", "Air drawing: draw", "C", "Right trigger"),
+            new Use(Button.DrawUndo, "air_drawing", "Air drawing: undo", "Z", "B"),
+            new Use(Button.DrawClear, "air_drawing", "Air drawing: clear", "X", ""),
         };
 
         static Bind Now(Button button) => VR ? Uses[(int)button].OnController : Uses[(int)button].OnKeyboard;

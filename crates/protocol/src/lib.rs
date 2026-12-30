@@ -105,6 +105,8 @@ pub enum Command {
     ComputerKey { key: String },
     /// Change the player's gorilla colour. Each channel is 0..1; the game saves and networks it.
     SetColor { r: f32, g: f32, b: f32 },
+    /// What the color cycle fades through, in this order.
+    SetCycle { colors: Vec<[f32; 3]> },
     /// The buttons that are not the usual ones, by the id of what they do. `hands` is for controllers.
     /// An empty name is no button. `toggles` has the buttons that switch a module, by its id.
     SetBinds { keys: BTreeMap<String, String>, hands: BTreeMap<String, String>, toggles: BTreeMap<String, ToggleBind> },
@@ -424,6 +426,8 @@ mod tests {
         assert_eq!(line, r#"{"id":4,"cmd":"notification_sound","pcm":null,"rate":22050}"#);
         let line = serde_json::to_string(&Envelope { id: 5, command: Command::SetColor { r: 1.0, g: 0.0, b: 0.5 } }).unwrap();
         assert_eq!(line, r#"{"id":5,"cmd":"set_color","r":1.0,"g":0.0,"b":0.5}"#);
+        let line = serde_json::to_string(&Envelope { id: 6, command: Command::SetCycle { colors: vec![[1.0, 0.0, 0.5]] } }).unwrap();
+        assert_eq!(line, r#"{"id":6,"cmd":"set_cycle","colors":[[1.0,0.0,0.5]]}"#);
         // Checked message and findings parse.
         let m: Message = serde_json::from_str(r#"{"type":"checked","actor":5,"findings":[{"name":"VOID","legal":false},{"name":"Bark"}]}"#).unwrap();
         let Message::Checked { actor, findings } = m else { panic!() };

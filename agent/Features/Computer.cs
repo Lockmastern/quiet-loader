@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using GorillaNetworking;
 using Photon.Pun;
+using QuietAgent.Modules;
 
 namespace QuietAgent.Features
 {
@@ -53,6 +55,11 @@ namespace QuietAgent.Features
                 SetColor((float)args["r"], (float)args["g"], (float)args["b"]);
                 return true;
             }
+            if (command == "set_cycle")
+            {
+                ColorCycle.Colors = args["colors"].Select(c => new Color((float)c[0], (float)c[1], (float)c[2])).ToArray();
+                return true;
+            }
             return false;
         }
 
@@ -95,7 +102,9 @@ namespace QuietAgent.Features
             string screen = from.screenText?.currentText ?? "";
             computer["lines"] = new JArray(screen.Replace("\r", "").Split('\n'));
             var rig = GorillaTagger.Instance != null ? GorillaTagger.Instance.offlineVRRig : null;
-            if (rig != null) computer["color"] = new JArray(rig.playerColor.r, rig.playerColor.g, rig.playerColor.b);
+            if (rig == null) return;
+            var color = ColorCycle.On ? ColorCycle.Own : rig.playerColor;
+            computer["color"] = new JArray(color.r, color.g, color.b);
         }
     }
 }

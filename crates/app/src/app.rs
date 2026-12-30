@@ -180,6 +180,7 @@ pub struct App {
     /// The button being chosen on the Keybinds tab, whether it is on a controller, and since when.
     pub listening: Option<(Binding, bool, Instant)>,
     binds_sent: Option<Command>,
+    cycle_sent: Option<Command>,
     /// Typed on the Mods tab.
     pub search: String,
     /// Typed for the next config.
@@ -259,6 +260,7 @@ impl App {
             settings_page: 0,
             listening: None,
             binds_sent: None,
+            cycle_sent: None,
             search: String::new(),
             config_name: String::new(),
             names: Vec::new(),
@@ -507,6 +509,14 @@ impl App {
         let command = Command::SetBinds { keys, hands, toggles };
         if self.connected && self.binds_sent.as_ref().is_some_and(|sent| *sent != command) {
             self.binds_sent = Some(command.clone());
+            self.send_quietly(command);
+        }
+    }
+
+    fn send_cycle(&mut self) {
+        let command = Command::SetCycle { colors: self.settings.cycle.clone() };
+        if self.connected && self.hello.is_some() && self.cycle_sent.as_ref() != Some(&command) {
+            self.cycle_sent = Some(command.clone());
             self.send_quietly(command);
         }
     }
@@ -816,6 +826,7 @@ impl App {
         self.joining = None;
         self.listening = None;
         self.binds_sent = None;
+        self.cycle_sent = None;
         self.check_later.clear();
         self.checking.clear();
         self.check_list.sent = None;
@@ -1080,6 +1091,7 @@ impl App {
         self.poll_window(ctx);
         self.allow_menu();
         self.send_binds();
+        self.send_cycle();
         self.poll_checks();
         if self.tab != Tab::Keybinds || self.listening.as_ref().is_some_and(|(.., since)| since.elapsed() > LISTEN_FOR) {
             self.stop_listening();
