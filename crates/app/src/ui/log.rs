@@ -1,7 +1,7 @@
 //! Loading and unloading at the top, then the Mono processes and what happened so far.
 use super::status_text;
 use super::theme::*;
-use super::widgets::{button, caption, card, divider, empty, footnote, icon, icons, list, primary_button, row, toggle, warning};
+use super::widgets::{button, caption, card, divider, empty, footnote, icon, icons, list, primary_button, row, warning};
 use crate::app::{App, Status};
 use egui::{vec2, Align, Label, Layout, RichText, Sense, Ui};
 use injector::Access;
@@ -70,10 +70,6 @@ fn game(app: &mut App, ui: &mut Ui) {
             });
         });
         ui.add_space(12.0);
-        divider(ui);
-        row(ui, "Load automatically", "As soon as Gorilla Tag is found", |ui| {
-            toggle(ui, &mut app.settings.auto_load, "Load automatically")
-        });
     });
     ui.add_space(12.0);
 

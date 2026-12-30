@@ -53,6 +53,7 @@ const MAX_LOG: usize = 500;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Dashboard,
+    Mods,
     Movement,
     Visuals,
     Room,
@@ -62,6 +63,7 @@ pub enum Tab {
     Fun,
     Stealth,
     Misc,
+    Settings,
     Log,
     Computer,
 }
@@ -135,8 +137,12 @@ pub struct App {
     pub confirm: Option<Removal>,
     pub game_menu: GameMenu,
     menu_sent: Option<(Command, Instant)>,
-    /// The page of the Misc tab.
+    /// The open page of these tabs.
     pub misc: usize,
+    pub mods_page: usize,
+    pub settings_page: usize,
+    /// Typed on the Mods tab.
+    pub search: String,
     /// Typed for the next config.
     pub config_name: String,
     /// Everyone met so far, for streamer mode.
@@ -204,6 +210,9 @@ impl App {
             game_menu: GameMenu::default(),
             menu_sent: None,
             misc: 0,
+            mods_page: 0,
+            settings_page: 0,
+            search: String::new(),
             config_name: String::new(),
             names: Vec::new(),
             codes: Vec::new(),
@@ -364,17 +373,23 @@ impl App {
     }
 
     /// Switches every module off, now and for the next time.
-    pub fn panic(&mut self) {
+    pub fn modules_off(&mut self) {
         self.settings.modules.clear();
         let on: Vec<String> = self.state.modules.iter().filter(|m| m.value.is_some()).map(|m| m.id.clone()).collect();
         if self.connected {
             for module in on {
                 self.send_quietly(Command::SetModule { module, value: None });
             }
-            self.close_menu();
         }
         self.toast(NoticeKind::Off, "Every module is off");
-        self.add_log(false, "Panic key: every module is off");
+        self.add_log(false, "Every module is off");
+    }
+
+    fn panic(&mut self) {
+        self.modules_off();
+        if self.connected {
+            self.close_menu();
+        }
     }
 
     /// Text that may name a player or a room, as it may be shown.
@@ -764,7 +779,6 @@ impl App {
         }
     }
 
-    /// Call before each frame, and while the window is hidden.
     /// Loads sounds that were just chosen and hands over those that are ready.
     fn poll_sounds(&mut self) {
         for slot in 0..self.sounds_synced.len() {
@@ -805,6 +819,7 @@ impl App {
         }
     }
 
+    /// Call before each frame, and while the window is hidden.
     pub fn update(&mut self, ctx: &egui::Context) {
         self.poll_scans();
         self.poll_injection();

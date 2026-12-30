@@ -23,16 +23,16 @@ open, but it can be minimized. Only you can see the menu.
 | Scroll | Drag the page with the trigger, hold an arrow at the top right, or stick | Mouse wheel, or the same |
 | Type a room code | Small keyboard below the menu, shown when you click the text box | Same |
 
-The X closes only the menu in the game. While it is open, buttons do not trigger modules. You can turn it off on the Misc tab.
+The X closes only the menu in the game. While it is open, buttons do not trigger modules. You can turn it off under Settings > Menu.
 
 To scroll, hold the trigger and drag the page, hold one of the two arrows at the top right, or use a stick.
 If a worn stick reports a push that nobody makes, its position when the menu opens counts as its middle.
-Misc > Menu sets how far the stick has to move, how large the menu is, and turns stick scrolling off.
+Settings > Menu sets how far the stick has to move, how large the menu is, and turns stick scrolling off.
 
 ### Notifications
 
 Small cards in a corner of your view show joins, tags, modules that turn on, off or pause, and errors, without opening
-the menu. Only you see them. The Misc tab sets the corner, the time and the volume, and turns them off.
+the menu. Only you see them. Settings > Notifications sets the corner and the time and turns them off, and Settings > Sounds has the volume.
 
 ### The window
 
@@ -40,14 +40,14 @@ It does not need BepInEx or any other mod loader, and it also works next to them
 
 The window is drawn on the CPU in classic Windows / PyQt5 style and needs about 10 MB of memory, and a few MB more while the in-game menu is open.
 
-**Themes.** Misc > Theme has eight color schemes. New theme makes a copy whose five colors and edges you
+**Themes.** Settings > Theme has eight color schemes. New theme makes a copy whose five colors and edges you
 can change, by hand or in VR. The menu in the game can have a theme of its own. If a text color could not
 be read on its background, a similar one is used.
 
-**Configs.** Misc > Configs saves your modules with their sliders, the performance and sky settings and the
+**Configs.** Settings > Configs saves your modules with their sliders, the performance and sky settings and the
 theme under a name, as many as you like.
 
-**Sounds.** Misc > Sounds has a volume for startup, tabs, clicks and notifications. The first file found is played:
+**Sounds.** Settings > Sounds has a volume for startup, tabs, clicks and notifications. The first file found is played:
 
 1. The file picked for it under "Your own sounds". Put audio files of any common format in the `sounds` folder next to the exe
    (the page opens it). The one for notifications plays in the game, for up to 3 seconds.
@@ -57,7 +57,8 @@ theme under a name, as many as you like.
 
 | Tab | What it does |
 |---|---|
-| Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, remember settings |
+| Dashboard | FPS, FPS cap, render scale, quality, save power in the background, game volume, mute in the background, and your favorites |
+| Mods | Every module in one place: search, favorites, and what is on, with a button that turns all of them off. The star beside a module, on any tab, makes it a favorite |
 | Room | Join by code, leave, saved rooms, and a leaderboard: your ping, player count, code, game mode, master client, and for each player their color, platform, live voice level, mute, volume and report. Also mute everyone, messages when someone joins, leaves, gets tagged or becomes master, loud voice limiter, only hear nearby players, focus voice, who is talking, quieter hand taps |
 | Movement | Speed boost, speed limit, pull mod, gravity, slow fall, bounce, fly, go through walls while flying, swim in air, web swing, glide, air control, air brake, jetpack, dash, grappling hook, checkpoint, rewind, platforms, wall walk, surface grip, long arms (put both hands on your head for normal length), disable tag freeze |
 | Info | Every player with their color. Get ID shows and copies a player's ID, Get all IDs writes them to `Documents\Quiet Loader\player-ids.txt`, Check and Check all look for signs of mods |
@@ -65,9 +66,10 @@ theme under a name, as many as you like.
 | Advantage | Tag reach, show tag reach, in reach light, tag counter, tagger alarm, tagger arrows, nearest player line, players left, survival timer, escape arrow, tagger distance, tag gun |
 | Master | Host of a room only: make a player "it" or infect/cure them, new round, tag everyone (private rooms only), freeze everyone briefly, players needed for infection, time between tags, and time of day and weather. Tags and rounds reach everyone; time and weather reach others only with the game's subscription, and only you otherwise |
 | Fun | Punch launch, rocket jump, griddy, ghost monke |
-| Stealth | Panic key, streamer mode, Clean Traces and Self Destruct, see below |
-| Misc | Configs, themes, sound volumes, soundboard and music player (to any output device), in-game menu, always on top, start minimized, notifications, controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
-| Log | Load and unload, load automatically, game version, Mono processes, and what happened so far |
+| Stealth | Clean Traces and Self Destruct, see below |
+| Misc | Soundboard and music player (to any output device), controller vibration, music volume, break reminder, lag warning, controller battery warning, coordinates |
+| Settings | Load automatically, remember settings, panic key, streamer mode, configs, themes, sounds, in-game menu, always on top, start minimized, notifications |
+| Log | Load and unload, game version, Mono processes, and what happened so far |
 | Computer | On its own at the right: the screen of the computer in the game, and a keyboard that presses its keys |
 
 **Load automatically** is on by default. It loads the menu once Gorilla Tag has run for 15 seconds. After

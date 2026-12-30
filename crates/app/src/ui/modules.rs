@@ -1,7 +1,7 @@
 //! The modules the agent offers. Names, texts, ranges and categories come from the agent.
 use super::section;
 use super::visuals::{optional_slider, pick};
-use super::widgets::{divider, empty, footnote, list, row, toggle, warning};
+use super::widgets::{divider, empty, footnote, list, row, star, toggle, warning};
 use crate::app::App;
 use egui::Ui;
 use protocol::{Category, Command, Module, NoticeKind};
@@ -45,13 +45,21 @@ pub fn performance(app: &mut App, ui: &mut Ui) {
     }
 }
 
-fn lines(app: &mut App, ui: &mut Ui, modules: &[Module]) {
+/// A row for each module, with a star that makes it a favorite.
+pub fn lines(app: &mut App, ui: &mut Ui, modules: &[Module]) {
     for (i, module) in modules.iter().enumerate() {
         if i > 0 {
             divider(ui);
         }
         let saved = app.settings.modules.get(&module.id).copied();
-        let Some((value, finished)) = line(ui, module, saved) else { continue };
+        let edit = ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if star(ui, app.settings.favorites.contains(&module.id)) && !app.settings.favorites.remove(&module.id) {
+                app.settings.favorites.insert(module.id.clone());
+            }
+            ui.vertical(|ui| line(ui, module, saved)).inner
+        });
+        let Some((value, finished)) = edit.inner else { continue };
         if value.is_some() != saved.is_some() {
             let (kind, state) = if value.is_some() { (NoticeKind::On, "on") } else { (NoticeKind::Off, "off") };
             app.toast(kind, &format!("{}: {state}", module.name));

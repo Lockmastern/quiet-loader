@@ -79,7 +79,7 @@ fn color_section(app: &mut App, ui: &mut Ui) {
             app.set_color(color);
         }
     });
-    footnote(ui, "Everyone sees your color, and the game remembers it.");
+    footnote(ui, "The game remembers it. Others see a change right away only while you are near the computer or a wardrobe, and otherwise in the next room.");
 }
 
 /// A switch and a slider that works while the switch is on. Returns whether the edit is finished.

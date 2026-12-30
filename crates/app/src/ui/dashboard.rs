@@ -1,6 +1,6 @@
 use super::visuals::{choice, optional_slider};
-use super::widgets::{card, divider, footnote, row, stats, toggle};
-use super::{modules, section};
+use super::widgets::{divider, footnote, row, stats};
+use super::{mods, modules, section};
 use crate::app::App;
 use egui::Ui;
 use protocol::{Category, Command};
@@ -8,6 +8,7 @@ use protocol::{Category, Command};
 pub fn show(app: &mut App, ui: &mut Ui) {
     stats(ui, &[("FPS", format!("{:.0}", app.state.fps))]);
     ui.add_space(12.0);
+    mods::favorites(app, ui);
     section(app, ui, "visuals", "Performance", |app, ui| {
         let mut on = app.settings.fps_cap.is_some();
         let mut cap = app.settings.fps_cap.unwrap_or(120) as f32;
@@ -44,9 +45,4 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(12.0);
 
     modules::groups(app, ui, Category::General);
-    card(ui, |ui| {
-        row(ui, "Remember these settings", "Every tab. Applied again whenever I connect", |ui| {
-            toggle(ui, &mut app.settings.reapply, "Remember these settings")
-        });
-    });
 }

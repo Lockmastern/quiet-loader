@@ -108,19 +108,23 @@ fn title_bar(ui: &Ui, rect: Rect) {
 
 /// Every tab is an icon. The selected one widens to show its name.
 fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
-    const ICON_WIDTH: f32 = 36.0;
-    const GAP: f32 = 6.0;
+    const GAP: f32 = 2.0;
+    /// Kept free for the name of the selected tab.
+    const NAME: f32 = 88.0;
     let font = TextStyle::Body.resolve(ui.style());
     // The Computer tab sits on its own against the right edge, clear of the scroll buttons in-game.
     let reserved = if window::in_game(ui) { 2.0 * (44.0 + 4.0) + 6.0 } else { 2.0 };
     let right_edge = ui.max_rect().right() - reserved;
     let mut left = at.x;
+    // Narrower when the window is.
+    let each = (right_edge - left - NAME) / TABS.len() as f32 - GAP;
+    let icon_width = each.floor().clamp(24.0, 36.0);
     for (tab, name, symbol) in TABS {
         let icon = ui.painter().layout_no_wrap(symbol.to_owned(), icon_font(16.0), look().text);
         let text = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), look().text);
         let id = Id::unique(("tab", name));
         let open = ui.ctx().animate_bool_with_time(id, app.tab == tab, 0.12);
-        let width = (ICON_WIDTH + open * (text.size().x + 8.0)).round();
+        let width = (icon_width + open * (text.size().x + 8.0)).round();
         let place = if tab == Tab::Computer {
             // Grows to the left as it opens, so it stays pinned to the right.
             Rect::from_min_size(pos2(right_edge - width, at.y + 2.0), vec2(width, TAB_HEIGHT - 4.0))
@@ -154,7 +158,7 @@ fn tabs(app: &mut App, ui: &mut Ui, at: Pos2) {
         line(r.right() - 2.0, r.top() + 1.0, r.right() - 1.0, r.bottom(), look().shadow);
 
         let inside = place.translate(vec2(0.0, -grow / 2.0));
-        let square = Rect::from_min_size(inside.min, vec2(ICON_WIDTH, inside.height()));
+        let square = Rect::from_min_size(inside.min, vec2(icon_width, inside.height()));
         paint.galley(Align2::CENTER_CENTER.align_size_within_rect(icon.size(), square).min, icon, look().text);
         let rest = Rect::from_min_max(pos2(square.right() - 2.0, inside.top()), inside.max);
         let spot = Align2::LEFT_CENTER.align_size_within_rect(text.size(), rest);

@@ -15,12 +15,14 @@ mod log;
 mod looks;
 mod master;
 mod misc;
+mod mods;
 mod modules;
 #[cfg_attr(feature = "lite", path = "lite/parts.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/parts.rs")]
 mod parts;
 mod player;
 mod room;
+mod settings;
 mod stealth;
 #[cfg_attr(feature = "lite", path = "lite/theme.rs")]
 #[cfg_attr(not(feature = "lite"), path = "glass/theme.rs")]
@@ -41,8 +43,9 @@ pub use layout::show;
 pub use theme::apply as style;
 pub use window::draw_for_game;
 
-const TABS: [(Tab, &str, &str); 12] = [
+const TABS: [(Tab, &str, &str); 14] = [
     (Tab::Dashboard, "Dashboard", icons::GAUGE),
+    (Tab::Mods, "Mods", icons::APPS),
     (Tab::Room, "Room", icons::PEOPLE),
     (Tab::Info, "Info", icons::SEARCH),
     (Tab::Movement, "Movement", icons::WALK),
@@ -52,6 +55,7 @@ const TABS: [(Tab, &str, &str); 12] = [
     (Tab::Fun, "Fun", icons::EMOJI),
     (Tab::Stealth, "Stealth", icons::HIDDEN),
     (Tab::Misc, "Misc", icons::PUZZLE),
+    (Tab::Settings, "Settings", icons::GEAR),
     (Tab::Log, "Log", icons::DOCUMENT),
     // Drawn against the right edge by the tab bar, on its own.
     (Tab::Computer, "Computer", icons::MONITOR),
@@ -106,6 +110,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
     match app.tab {
         Tab::Log => log::show(app, ui),
         Tab::Stealth => stealth::show(app, ui),
+        Tab::Settings => settings::show(app, ui),
         Tab::Misc if app.status() != Status::Connected => misc::show(app, ui),
         _ if app.status() != Status::Connected => {
             card(ui, |ui| {
@@ -125,6 +130,7 @@ fn page_body(app: &mut App, ui: &mut Ui) {
             });
         }
         Tab::Dashboard => dashboard::show(app, ui),
+        Tab::Mods => mods::show(app, ui),
         Tab::Misc => misc::show(app, ui),
         Tab::Visuals => visuals::show(app, ui),
         Tab::Movement => modules::page(app, ui, Category::Movement),

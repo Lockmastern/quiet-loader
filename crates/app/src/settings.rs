@@ -2,7 +2,7 @@
 use crate::themes::Theme;
 use protocol::Weather;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -69,6 +69,8 @@ pub struct Settings {
     pub music_volume: f32,
     /// Values of the modules that are on.
     pub modules: BTreeMap<String, f32>,
+    /// Modules with a star.
+    pub favorites: BTreeSet<String>,
 }
 
 impl Default for Settings {
@@ -113,6 +115,7 @@ impl Default for Settings {
             soundboard_volume: 1.0,
             music_volume: 0.7,
             modules: BTreeMap::new(),
+            favorites: BTreeSet::new(),
         }
     }
 }
@@ -266,6 +269,7 @@ mod tests {
         assert_eq!(load(&path), Settings { fps_cap: Some(60), ..Default::default() });
         assert!(load(&path).game_menu && !load(&path).panic_key, "files from before 0.1.9");
         assert_eq!(load(&path).sound_files, [None, None, None, None], "no custom sounds in old files");
+        assert!(load(&path).favorites.is_empty(), "files from before 0.6.0");
         let old = load(&path);
         assert!(old.notices && !old.start_minimized && old.configs.is_empty(), "files from before 0.2.0");
         let presets = r#"{"notice_sound":true,"presets":[null,{"fps_cap":90,"modules":{"fly":10.0}},null]}"#;

@@ -27,6 +27,10 @@ pub mod icons {
     pub const WARNING: &str = "\u{E7BA}";
     pub const SEARCH: &str = "\u{E721}";
     pub const MONITOR: &str = "\u{E7F4}";
+    pub const APPS: &str = "\u{E71D}";
+    pub const GEAR: &str = "\u{E713}";
+    pub const STAR: &str = "\u{E734}";
+    pub const STAR_ON: &str = "\u{E735}";
 }
 
 pub fn icon(text: &str, size: f32, color: Color32) -> Label {
@@ -103,6 +107,33 @@ pub fn delete_button(ui: &mut Ui, what: impl std::hash::Hash + std::fmt::Debug) 
         ui.data_mut(|d| d.remove::<bool>(id));
     }
     sure
+}
+
+/// Buttons for the pages of a tab.
+pub fn pages(ui: &mut Ui, names: &[&str], current: &mut usize) {
+    *current = (*current).min(names.len() - 1);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (i, name) in names.iter().enumerate() {
+            if i == *current {
+                let response = ui.add(Button::new(RichText::new(*name).color(look().on_accent)).fill(look().accent));
+                pressed(ui.painter(), response.rect);
+            } else if button(ui, true, name).clicked() {
+                *current = i;
+            }
+        }
+    });
+    ui.add_space(6.0);
+}
+
+/// Returns whether it was clicked.
+pub fn star(ui: &mut Ui, on: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(18.0, ROW_HEIGHT), Sense::click());
+    let name = if on { "Remove from favorites" } else { "Add to favorites" };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    let (symbol, color) = if on { (icons::STAR_ON, look().warn) } else { (icons::STAR, look().text_dim) };
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, symbol, icon_font(14.0), color);
+    response.on_hover_text(name).clicked()
 }
 
 /// Figures side by side in one card. Each has a title and a value, and the values shrink together to fit.
